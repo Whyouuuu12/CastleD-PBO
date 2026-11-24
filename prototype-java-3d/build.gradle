@@ -1,0 +1,50 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'id.ac.kampus.fortressguard'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://jitpack.io' }
+}
+
+def gdxVersion = '1.13.0'
+
+dependencies {
+    implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
+    implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
+    implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
+    implementation "com.github.mgsx-dev.gdx-gltf:gltf:2.2.1"
+}
+
+sourceSets {
+    main {
+        java {
+            // Langsung menggunakan package SOLID Java yang sudah ada (model, strategy, repository, service)
+            srcDirs = ['src/main/java', '../src/main/java']
+            exclude 'id/ac/kampus/fortressguard/ui/**'
+            exclude 'id/ac/kampus/fortressguard/App.java'
+        }
+    }
+}
+
+application {
+    mainClass = 'id.ac.kampus.fortressguard.ui3d.App3D'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+run {
+    workingDir = projectDir
+}
