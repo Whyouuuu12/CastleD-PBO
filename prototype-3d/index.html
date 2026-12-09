@@ -23,7 +23,7 @@
           <button id="btn-pause" class="btn btn-secondary" type="button">Jeda</button>
           <button id="btn-speed" class="btn btn-secondary" type="button">1x</button>
           <button id="btn-reset-cam" class="btn btn-secondary" type="button">Reset Kamera</button>
-          <button id="btn-editor" class="btn btn-secondary" type="button">Editor &amp; Skor</button>
+          <button id="btn-editor" class="btn btn-secondary" type="button">Profil &amp; Level</button>
         </div>
       </header>
 
@@ -101,11 +101,10 @@
                 <input id="inp-profile" type="text" value="Komandan_FG" />
               </label>
               <label class="field">
-                <span>Kode Level</span>
+                <span>Pilih Level Kesulitan</span>
                 <select id="inp-level-code">
-                  <option value="LVL-01">LVL-01 (Standar)</option>
-                  <option value="LVL-02">LVL-02 (Lanjutan)</option>
-                  <option value="KUSTOM">KUSTOM (Editor)</option>
+                  <option value="NORMAL">NORMAL (Musuh 1.0x Standar)</option>
+                  <option value="HARD">HARD (HP &amp; Damage Musuh 2.5x + Extra Koin &amp; ATT)</option>
                 </select>
               </label>
               <div class="field-row">
@@ -114,20 +113,21 @@
                   <input id="inp-coins" type="number" min="50" max="5000" value="350" />
                 </label>
                 <label class="field">
-                  <span>Nyawa Markas</span>
-                  <input id="inp-hp" type="number" min="1" max="100" value="20" />
+                  <span>Bonus ATT Awal (Base)</span>
+                  <input id="inp-bonus-att" type="number" min="0" max="50" value="0" />
                 </label>
               </div>
               <div class="field-row">
                 <label class="field">
+                  <span>Nyawa Markas</span>
+                  <input id="inp-hp" type="number" min="1" max="100" value="20" />
+                </label>
+                <label class="field">
                   <span>Jumlah Gelombang</span>
                   <input id="inp-waves" type="number" min="1" max="20" value="3" />
                 </label>
-                <label class="field">
-                  <span>Musuh / Gelombang</span>
-                  <input id="inp-enemies" type="number" min="1" max="30" value="5" />
-                </label>
               </div>
+              <input id="inp-enemies" type="hidden" value="5" />
               <div class="modal-actions">
                 <button id="btn-save-start" class="btn btn-primary" type="button">Simpan &amp; Mulai Ulang Sesi</button>
               </div>

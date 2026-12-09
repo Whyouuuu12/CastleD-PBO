@@ -20,12 +20,17 @@ public class App3D {
         LayananPermainan layananPermainan = new LayananPermainan(repoSkor);
         LayananLevelKustom layananLevel = new LayananLevelKustom(repoLevel);
 
+        String screenshotPath = (args != null && args.length >= 2 && "--screenshot-test".equals(args[0]))
+                ? args[1]
+                : null;
+        boolean testModal = args != null && args.length >= 3 && "--test-modal".equals(args[2]);
+
         Lwjgl3ApplicationConfiguration config = new Lwjgl3ApplicationConfiguration();
         config.setTitle("FortressGuard Java 3D (LibGDX + SOLID)");
         config.setWindowedMode(1280, 720);
         config.setForegroundFPS(60);
         config.setBackBufferConfig(8, 8, 8, 8, 24, 0, 4);
 
-        new Lwjgl3Application(new Fortress3DScreen(layananPermainan, layananLevel), config);
+        new Lwjgl3Application(new Fortress3DScreen(layananPermainan, layananLevel, screenshotPath, testModal), config);
     }
 }

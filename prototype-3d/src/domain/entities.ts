@@ -36,6 +36,8 @@ export class KonfigurasiLevel {
   private jumlahGelombang: number;
   private musuhPerGelombang: number;
   private jedaSpawnDetik: number;
+  private pengaliKekuatanMusuh: number;
+  private bonusSeranganAwal: number;
 
   constructor(
     kodeLevel: string,
@@ -43,7 +45,9 @@ export class KonfigurasiLevel {
     nyawaMarkasAwal: number,
     jumlahGelombang: number,
     musuhPerGelombang = 5,
-    jedaSpawnDetik = 1.35
+    jedaSpawnDetik = 1.35,
+    pengaliKekuatanMusuh = kodeLevel.toUpperCase() === 'HARD' ? 2.5 : 1.0,
+    bonusSeranganAwal = kodeLevel.toUpperCase() === 'HARD' ? 8 : 0
   ) {
     this.kodeLevel = kodeLevel;
     this.koinAwal = Math.max(50, koinAwal);
@@ -51,6 +55,8 @@ export class KonfigurasiLevel {
     this.jumlahGelombang = Math.max(1, jumlahGelombang);
     this.musuhPerGelombang = Math.max(1, musuhPerGelombang);
     this.jedaSpawnDetik = Math.max(0.3, jedaSpawnDetik);
+    this.pengaliKekuatanMusuh = Math.max(0.5, pengaliKekuatanMusuh);
+    this.bonusSeranganAwal = Math.max(0, bonusSeranganAwal);
   }
 
   public getKodeLevel(): string { return this.kodeLevel; }
@@ -59,15 +65,18 @@ export class KonfigurasiLevel {
   public getJumlahGelombang(): number { return this.jumlahGelombang; }
   public getMusuhPerGelombang(): number { return this.musuhPerGelombang; }
   public getJedaSpawnDetik(): number { return this.jedaSpawnDetik; }
+  public getPengaliKekuatanMusuh(): number { return this.pengaliKekuatanMusuh; }
+  public getBonusSeranganAwal(): number { return this.bonusSeranganAwal; }
 
   public sesuaikanParameterLengkap(
     koinBaru: number,
     nyawaBaru: number,
     gelombangBaru: number,
     musuhBaru: number,
-    jedaBaru: number
+    jedaBaru: number,
+    bonusAttBaru = this.bonusSeranganAwal
   ): void {
-    if (koinBaru < 50 || nyawaBaru < 1 || gelombangBaru < 1 || musuhBaru < 1 || jedaBaru < 0.3) {
+    if (koinBaru < 50 || nyawaBaru < 1 || gelombangBaru < 1 || musuhBaru < 1 || jedaBaru < 0.3 || bonusAttBaru < 0) {
       throw new Error('Parameter konfigurasi kustom tidak valid');
     }
     this.koinAwal = koinBaru;
@@ -75,6 +84,7 @@ export class KonfigurasiLevel {
     this.jumlahGelombang = gelombangBaru;
     this.musuhPerGelombang = musuhBaru;
     this.jedaSpawnDetik = jedaBaru;
+    this.bonusSeranganAwal = bonusAttBaru;
   }
 }
 
@@ -135,15 +145,15 @@ export abstract class Musuh implements MusuhTarget {
   private posisiX: number;
   private posisiY: number;
   private hp: number;
-  private readonly hpMaks: number;
+  private hpMaks: number;
   private kecepatan: number;
   private readonly kecepatanDasar: number;
   private pengaliEvent = 1.0;
   private faktorLambat = 1.0;
   private sisaLambat = 0;
   private readonly hadiahKoin: number;
-  private readonly dayaSerangMarkas: number;
-  private readonly dayaSerangMelee: number;
+  private dayaSerangMarkas: number;
+  private dayaSerangMelee: number;
   private sisaCooldownSerang = 0;
   private sedangDihadang = false;
   private sudahMencapaiMarkas = false;
@@ -208,6 +218,15 @@ export abstract class Musuh implements MusuhTarget {
     }
   }
 
+  public terapkanSkalaKesulitan(pengaliKekuatan: number): void {
+    if (pengaliKekuatan > 0 && Math.abs(pengaliKekuatan - 1.0) > 0.001) {
+      this.hpMaks = Math.max(1, Math.round(this.hpMaks * pengaliKekuatan));
+      this.hp = this.hpMaks;
+      this.dayaSerangMarkas = Math.max(1, Math.round(this.dayaSerangMarkas * pengaliKekuatan));
+      this.dayaSerangMelee = Math.max(1, Math.round(this.dayaSerangMelee * pengaliKekuatan));
+    }
+  }
+
   public terapkanEfekLambat(faktorLambat: number, durasiDetik: number): void {
     if (faktorLambat > 0 && faktorLambat < 1 && durasiDetik > 0) {
       this.faktorLambat = Math.min(this.faktorLambat, faktorLambat);
@@ -253,6 +272,7 @@ export class MusuhBos extends Musuh {
 }
 
 export abstract class UnitMelee implements DapatDiserang {
+  public static readonly LEVEL_MAKS = 5;
   private readonly id: number = nextId++;
   private readonly nama: string;
   private readonly posisiX: number;
@@ -263,6 +283,7 @@ export abstract class UnitMelee implements DapatDiserang {
   private readonly biaya: number;
   private level = 1;
   private sisaCooldown = 0;
+  private bonusAwalDiterapkan = false;
   private readonly jedaSerang: number;
 
   constructor(nama: string, x: number, y: number, hp: number, dmg: number, biaya: number, jedaSerang: number) {
@@ -286,6 +307,13 @@ export abstract class UnitMelee implements DapatDiserang {
   public getDayaRusakMelee(): number { return this.dayaRusakMelee; }
   public getBiaya(): number { return this.biaya; }
   public getLevel(): number { return this.level; }
+  public sudahLevelMaks(): boolean { return this.level >= UnitMelee.LEVEL_MAKS; }
+  public tambahBonusSeranganAwal(bonusAtt: number): void {
+    if (!this.bonusAwalDiterapkan && bonusAtt > 0) {
+      this.dayaRusakMelee += bonusAtt;
+      this.bonusAwalDiterapkan = true;
+    }
+  }
   public getBiayaUpgrade(): number { return 40 + this.level * 25; }
   public getKapasitasHadangEfektif(): number { return 1; }
 
@@ -296,6 +324,7 @@ export abstract class UnitMelee implements DapatDiserang {
   protected resetCooldown(): void { this.sisaCooldown = this.jedaSerang; }
 
   public tingkatkanLevel(): void {
+    if (this.sudahLevelMaks()) return;
     this.level++;
     this.dayaRusakMelee += 10;
     this.hpMaks += 40;
@@ -356,6 +385,7 @@ export class PenjagaPerisai extends UnitMelee {
 }
 
 export abstract class Menara {
+  public static readonly LEVEL_MAKS = 5;
   private readonly id: number = nextId++;
   private readonly nama: string;
   private readonly posisiX: number;
@@ -366,7 +396,9 @@ export abstract class Menara {
   private jangkauan: number;
   private level = 1;
   private readonly jedaTembak: number;
+  private readonly kecepatanProyektil: number;
   private sisaCooldown = 0;
+  private bonusAwalDiterapkan = false;
   private readonly strategiSerangan: StrategiSerangan;
 
   constructor(
@@ -377,7 +409,8 @@ export abstract class Menara {
     dmg: number,
     rng: number,
     jedaTembak: number,
-    strategi: StrategiSerangan
+    strategi: StrategiSerangan,
+    kecepatanProyektil = 9.5
   ) {
     this.nama = nama;
     this.posisiX = x;
@@ -387,6 +420,7 @@ export abstract class Menara {
     this.dayaRusak = dmg;
     this.jangkauan = rng;
     this.jedaTembak = jedaTembak;
+    this.kecepatanProyektil = kecepatanProyektil;
     this.strategiSerangan = strategi;
   }
 
@@ -398,6 +432,16 @@ export abstract class Menara {
   public getDayaRusak(): number { return this.dayaRusak; }
   public getJangkauan(): number { return this.jangkauan; }
   public getLevel(): number { return this.level; }
+  public sudahLevelMaks(): boolean { return this.level >= Menara.LEVEL_MAKS; }
+  public tambahBonusSeranganAwal(bonusAtt: number): void {
+    if (!this.bonusAwalDiterapkan && bonusAtt > 0) {
+      this.dayaRusak += bonusAtt;
+      this.bonusAwalDiterapkan = true;
+    }
+  }
+  public getJedaTembak(): number { return this.jedaTembak; }
+  public getKecepatanProyektil(): number { return this.kecepatanProyektil; }
+  public getSisaCooldown(): number { return this.sisaCooldown; }
   public getStrategiSerangan(): StrategiSerangan { return this.strategiSerangan; }
   public getBiayaUpgrade(): number { return 35 + this.level * 25; }
   public hitungHargaJual(): number { return Math.round(this.totalInvestasi * 0.65); }
@@ -413,6 +457,7 @@ export abstract class Menara {
   }
 
   public tingkatkanLevel(): void {
+    if (this.sudahLevelMaks()) return;
     this.totalInvestasi += this.getBiayaUpgrade();
     this.level++;
     this.dayaRusak += 12;
@@ -431,14 +476,15 @@ export class MenaraPemanah extends Menara {
 
 export class MenaraMeriam extends Menara {
   constructor(x: number, y: number) {
-    super('Menara Meriam', x, y, 80, 40, 2.5, 1.55, new SeranganMeriamArea(1.8));
+    super('Menara Meriam', x, y, 80, 40, 2.5, 1.55, new SeranganMeriamArea(1.8), 7.5);
   }
   public getTipeAsset(): 'archer' | 'cannon' | 'ice' { return 'cannon'; }
 }
 
 export class MenaraEs extends Menara {
-  constructor(x: number, y: number) {
-    super('Menara Es', x, y, 70, 15, 3.0, 1.15, new SeranganEsLambat(0.5, 3));
+  public static readonly DURASI_CHARGE = 0.34;
+  constructor(x: number, y: number, dmg = 15, rng = 3.0, jedaTembak = 1.15, spdProyektil = 6.2) {
+    super('Menara Es', x, y, 70, dmg, rng, jedaTembak, new SeranganEsLambat(0.5, 3), spdProyektil);
   }
   public getTipeAsset(): 'archer' | 'cannon' | 'ice' { return 'ice'; }
 }
@@ -447,6 +493,7 @@ export class Proyektil {
   private readonly id: number = nextId++;
   private x: number;
   private y: number;
+  private readonly jarakAwal: number;
   private readonly spd: number;
   private readonly target: Musuh;
   private readonly sumber: Menara;
@@ -455,6 +502,7 @@ export class Proyektil {
   constructor(x: number, y: number, spd: number, target: Musuh, sumber: Menara) {
     this.x = x;
     this.y = y;
+    this.jarakAwal = Math.max(0.25, Math.hypot(target.getPosisiX() - x, target.getPosisiY() - y));
     this.spd = spd;
     this.target = target;
     this.sumber = sumber;
@@ -463,8 +511,13 @@ export class Proyektil {
   public getId(): number { return this.id; }
   public getX(): number { return this.x; }
   public getY(): number { return this.y; }
+  public getTarget(): Musuh { return this.target; }
   public getSumber(): Menara { return this.sumber; }
   public isAktif(): boolean { return this.aktif; }
+  public getProgresTerbang(): number {
+    const sisa = Math.hypot(this.target.getPosisiX() - this.x, this.target.getPosisiY() - this.y);
+    return Math.max(0, Math.min(1, 1 - sisa / this.jarakAwal));
+  }
 
   public perbarui(dt: number, semuaMusuh: Musuh[]): boolean {
     if (!this.aktif || !this.target.isHidup()) {
@@ -550,14 +603,20 @@ export class SesiPermainan {
   public kurangiNyawaMarkas(daya: number): void {
     if (daya > 0) this.nyawaMarkas = Math.max(0, this.nyawaMarkas - daya);
   }
-  public simpanMenara(m: Menara): void { this.daftarMenara.push(m); }
+  public simpanMenara(m: Menara): void {
+    m.tambahBonusSeranganAwal(this.konfigurasi.getBonusSeranganAwal());
+    this.daftarMenara.push(m);
+  }
   public hapusMenara(m: Menara): boolean {
     const idx = this.daftarMenara.indexOf(m);
     if (idx < 0) return false;
     this.daftarMenara.splice(idx, 1);
     return true;
   }
-  public simpanUnitMelee(u: UnitMelee): void { this.daftarUnitMelee.push(u); }
+  public simpanUnitMelee(u: UnitMelee): void {
+    u.tambahBonusSeranganAwal(this.konfigurasi.getBonusSeranganAwal());
+    this.daftarUnitMelee.push(u);
+  }
   public bersihkanUnitMeleeGugur(): UnitMelee[] {
     const gugur: UnitMelee[] = [];
     for (let i = this.daftarUnitMelee.length - 1; i >= 0; i--) {

@@ -1,5 +1,6 @@
 package id.ac.kampus.fortressguard.ui;
 
+import id.ac.kampus.fortressguard.exception.FortressGuardException;
 import id.ac.kampus.fortressguard.model.KonfigurasiLevel;
 import id.ac.kampus.fortressguard.service.LayananLevelKustom;
 import id.ac.kampus.fortressguard.service.LayananPermainan;
@@ -41,6 +42,7 @@ public class LevelEditorController extends JPanel {
     private final JSpinner spinGelombang;
     private final JSpinner spinMusuhPerGel;
     private final JSpinner spinJedaSpawn;
+    private final JSpinner spinBonusAtt;
     private final JLabel lblStatusEditor;
 
     private final DefaultTableModel modelTabelSkor;
@@ -90,24 +92,27 @@ public class LevelEditorController extends JPanel {
         JLabel judulEditor = TemaFortress.buatLabelTerang("Konfigurasi Gelombang Luring (UC-06)", TemaFortress.FONT_SUBJUDUL);
         panelEditor.add(judulEditor, BorderLayout.NORTH);
 
-        JPanel form = new JPanel(new GridLayout(6, 2, 12, 12));
+        JPanel form = new JPanel(new GridLayout(7, 2, 12, 10));
         form.setBackground(TemaFortress.BATU_PANEL);
-        form.setPreferredSize(new Dimension(460, 260));
+        form.setPreferredSize(new Dimension(460, 290));
 
-        comboKodeLevel = new JComboBox<>(new String[]{"KUSTOM", "LVL-01", "LVL-02"});
+        comboKodeLevel = new JComboBox<>(new String[]{"NORMAL", "HARD"});
         comboKodeLevel.setFont(TemaFortress.FONT_LABEL_BOLD);
         comboKodeLevel.addActionListener(e -> muatParameterTerpilih());
 
-        spinKoin = new JSpinner(new SpinnerNumberModel(400, 50, 5000, 25));
+        spinKoin = new JSpinner(new SpinnerNumberModel(350, 50, 5000, 25));
         spinNyawa = new JSpinner(new SpinnerNumberModel(20, 1, 100, 1));
-        spinGelombang = new JSpinner(new SpinnerNumberModel(4, 1, 20, 1));
-        spinMusuhPerGel = new JSpinner(new SpinnerNumberModel(6, 1, 30, 1));
-        spinJedaSpawn = new JSpinner(new SpinnerNumberModel(1.25, 0.30, 5.00, 0.10));
+        spinGelombang = new JSpinner(new SpinnerNumberModel(3, 1, 20, 1));
+        spinMusuhPerGel = new JSpinner(new SpinnerNumberModel(5, 1, 30, 1));
+        spinJedaSpawn = new JSpinner(new SpinnerNumberModel(1.40, 0.30, 5.00, 0.10));
+        spinBonusAtt = new JSpinner(new SpinnerNumberModel(0, 0, 50, 2));
 
-        form.add(TemaFortress.buatLabelTerang("Kode Level:", TemaFortress.FONT_LABEL_BOLD));
+        form.add(TemaFortress.buatLabelTerang("Tingkat Level:", TemaFortress.FONT_LABEL_BOLD));
         form.add(comboKodeLevel);
         form.add(TemaFortress.buatLabelTerang("Koin Awal (min 50):", TemaFortress.FONT_LABEL_BOLD));
         form.add(spinKoin);
+        form.add(TemaFortress.buatLabelTerang("Bonus ATT Awal (Base):", TemaFortress.FONT_LABEL_BOLD));
+        form.add(spinBonusAtt);
         form.add(TemaFortress.buatLabelTerang("Nyawa Markas Awal:", TemaFortress.FONT_LABEL_BOLD));
         form.add(spinNyawa);
         form.add(TemaFortress.buatLabelTerang("Jumlah Gelombang:", TemaFortress.FONT_LABEL_BOLD));
@@ -254,6 +259,7 @@ public class LevelEditorController extends JPanel {
         spinGelombang.setValue(k.getJumlahGelombang());
         spinMusuhPerGel.setValue(k.getMusuhPerGelombang());
         spinJedaSpawn.setValue(k.getJedaSpawnDetik());
+        spinBonusAtt.setValue(k.getBonusSeranganAwal());
     }
 
     private KonfigurasiLevel simpanKonfigurasi() {
@@ -267,13 +273,14 @@ public class LevelEditorController extends JPanel {
             int gelombang = ((Number) spinGelombang.getValue()).intValue();
             int musuhPerGel = ((Number) spinMusuhPerGel.getValue()).intValue();
             double jeda = ((Number) spinJedaSpawn.getValue()).doubleValue();
+            int bonusAtt = ((Number) spinBonusAtt.getValue()).intValue();
 
             KonfigurasiLevel konfig = layananLevel.muatKonfigurasiDefault(kode);
-            layananLevel.perbaruiKonfigurasiLengkap(konfig, koin, nyawa, gelombang, musuhPerGel, jeda);
+            layananLevel.perbaruiKonfigurasiLengkap(konfig, koin, nyawa, gelombang, musuhPerGel, jeda, bonusAtt);
             lblStatusEditor.setForeground(TemaFortress.EMAS);
             lblStatusEditor.setText("Tersimpan! Level " + kode + " diperbarui ke data/waves_config.json.");
             return konfig;
-        } catch (IllegalArgumentException ex) {
+        } catch (FortressGuardException | IllegalArgumentException ex) {
             lblStatusEditor.setForeground(TemaFortress.MERAH);
             lblStatusEditor.setText("Gagal: " + ex.getMessage());
             return null;

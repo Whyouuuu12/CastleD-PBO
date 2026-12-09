@@ -1,8 +1,12 @@
 package id.ac.kampus.fortressguard.model;
 
+import id.ac.kampus.fortressguard.exception.PenempatanTidakValidException;
+
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Peta grid 2D yang memiliki hubungan Komposisi kuat terhadap daftar Petak.
@@ -39,12 +43,28 @@ public class PetaPermainan {
         return Collections.unmodifiableList(daftarPetak);
     }
 
+    /**
+     * Mengembalikan himpunan unik seluruh Petak yang saat ini sedang ditempati unit.
+     */
+    public Set<Petak> ambilPetakTerisi() {
+        Set<Petak> terisi = new LinkedHashSet<>();
+        for (Petak p : daftarPetak) {
+            if (p.isTerisiUnit()) {
+                terisi.add(p);
+            }
+        }
+        return Collections.unmodifiableSet(terisi);
+    }
+
     public Petak cariPetak(int x, int y) {
+        if (x < 0 || x >= lebar || y < 0 || y >= tinggi) {
+            throw new PenempatanTidakValidException(x, y, "Koordinat petak berada di luar batas peta.");
+        }
         for (Petak p : daftarPetak) {
             if (p.getKoordinatX() == x && p.getKoordinatY() == y) {
                 return p;
             }
         }
-        throw new IllegalArgumentException("Koordinat petak di luar batas peta: (" + x + ", " + y + ")");
+        throw new PenempatanTidakValidException(x, y, "Petak tidak ditemukan pada peta.");
     }
 }

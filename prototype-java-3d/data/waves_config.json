@@ -1,0 +1,4 @@
+[
+  {"kodeLevel":"NORMAL","koinAwal":350,"nyawaMarkasAwal":20,"jumlahGelombang":3,"musuhPerGelombang":5,"jedaSpawnDetik":1.40,"pengaliKekuatanMusuh":1.00,"bonusSeranganAwal":0},
+  {"kodeLevel":"HARD","koinAwal":450,"nyawaMarkasAwal":20,"jumlahGelombang":4,"musuhPerGelombang":6,"jedaSpawnDetik":1.20,"pengaliKekuatanMusuh":2.50,"bonusSeranganAwal":8}
+]

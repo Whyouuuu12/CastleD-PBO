@@ -44,10 +44,13 @@ import java.awt.Stroke;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Panel utama permainan Tower Defense 2D (UC-02, UC-03, UC-04, UC-05).
@@ -96,6 +99,19 @@ public class GamePanel2D extends JPanel {
         }
     }
 
+    private static class PartikelEs2D {
+        double x;
+        double y;
+        double vx;
+        double vy;
+        double usia;
+        double durasi;
+        double rotasi;
+        double kecepatanPutar;
+        int jenis; // 0 = bunga salju, 1 = pecahan kristal, 2 = kabut es
+        Color warna;
+    }
+
     private final LayananPermainan layananPermainan;
     private final Runnable onKembaliKeMenu;
     private final Runnable onBukaPapanSkor;
@@ -110,6 +126,9 @@ public class GamePanel2D extends JPanel {
     private final List<Proyektil> proyektilAktif = new ArrayList<>();
     private final List<EfekLedakan> efekLedakan = new ArrayList<>();
     private final List<TeksMelayang> teksMelayang = new ArrayList<>();
+    private final List<PartikelEs2D> partikelEs = new ArrayList<>();
+    private final Map<Menara, Double> chargeEsMap = new HashMap<>();
+    private double akumulasiJejakEs = 0.0;
 
     private boolean gelombangBerjalan = false;
     private boolean jeda = false;
@@ -125,6 +144,8 @@ public class GamePanel2D extends JPanel {
     private int hoverGridY = -1;
 
     private final BufferedImage gambarBenteng;
+    private final BufferedImage gambarMeriam;
+    private final BufferedImage gambarEs;
     private final Timer gameLoopTimer;
 
     // Komponen HUD
@@ -160,6 +181,8 @@ public class GamePanel2D extends JPanel {
         this.onKembaliKeMenu = onKembaliKeMenu;
         this.onBukaPapanSkor = onBukaPapanSkor;
         this.gambarBenteng = TemaFortress.muatAsetBenteng();
+        this.gambarMeriam = TemaFortress.muatAsetMeriam();
+        this.gambarEs = TemaFortress.muatAsetEs();
 
         setLayout(new BorderLayout(0, 0));
         setBackground(TemaFortress.BATU_GELAP);
@@ -430,6 +453,8 @@ public class GamePanel2D extends JPanel {
         this.pengaliKecepatanSimulasi = 1;
         this.penghitungSpawn = 0.0;
         this.sisaKilatMarkas = 0.0;
+        this.partikelEs.clear();
+        this.chargeEsMap.clear();
 
         btnJeda.setText("Jeda");
         btnKecepatan.setText("1x");
@@ -502,12 +527,16 @@ public class GamePanel2D extends JPanel {
         int jumlahDasar = konfig.getMusuhPerGelombang() + idx;
         int bonusHp = idx * 20;
         for (int i = 0; i < jumlahDasar; i++) {
-            gel.tambahMusuh(new MusuhBiasa(-0.4, barisJalur, bonusHp));
+            MusuhBiasa goblin = new MusuhBiasa(-0.4, barisJalur, bonusHp);
+            goblin.terapkanSkalaKesulitan(konfig.getPengaliKekuatanMusuh());
+            gel.tambahMusuh(goblin);
         }
         if (gel.getNomorGelombang() >= 2 || idx == sesi.getDaftarGelombang().size() - 1) {
             int jumlahBos = (idx == sesi.getDaftarGelombang().size() - 1) ? 2 : 1;
             for (int b = 0; b < jumlahBos; b++) {
-                gel.tambahMusuh(new MusuhBos(-0.4, barisJalur, 8 + idx * 2, bonusHp * 2));
+                MusuhBos raja = new MusuhBos(-0.4, barisJalur, 8 + idx * 2, bonusHp * 2);
+                raja.terapkanSkalaKesulitan(konfig.getPengaliKekuatanMusuh());
+                gel.tambahMusuh(raja);
             }
         }
 
@@ -624,15 +653,36 @@ public class GamePanel2D extends JPanel {
             }
         }
 
-        // 4. Menara Deteksi Musuh & Luncurkan Proyektil
+        // 4. Menara Deteksi Musuh & Luncurkan Proyektil (termasuk Charging Crystal Frost MenaraEs)
         for (Menara menara : sesi.getDaftarMenara()) {
             menara.kurangiCooldown(dt);
             if (!menara.siapMenembak()) {
+                if (menara instanceof MenaraEs) {
+                    chargeEsMap.put(menara, 0.0);
+                }
                 continue;
             }
             Musuh target = cariMusuhTerdepanDalamJangkauan(menara);
+            if (menara instanceof MenaraEs) {
+                MenaraEs menaraEs = (MenaraEs) menara;
+                if (target != null) {
+                    double charge = chargeEsMap.getOrDefault(menara, 0.0) + dt;
+                    if (charge >= menaraEs.getDurasiChargeDetik()) {
+                        proyektilAktif.add(new Proyektil(
+                                menara.getPosisiX(), menara.getPosisiY(),
+                                menara.getKecepatanProyektil(), menara.getDayaRusak(), target, menara));
+                        chargeEsMap.put(menara, 0.0);
+                        menara.resetCooldown();
+                    } else {
+                        chargeEsMap.put(menara, charge);
+                    }
+                } else {
+                    chargeEsMap.put(menara, Math.max(0.0, chargeEsMap.getOrDefault(menara, 0.0) - dt * 3.0));
+                }
+                continue;
+            }
             if (target != null) {
-                double spdProyektil = (menara instanceof MenaraMeriam) ? 6.5 : 10.5;
+                double spdProyektil = menara.getKecepatanProyektil();
                 proyektilAktif.add(new Proyektil(
                         menara.getPosisiX(), menara.getPosisiY(),
                         spdProyektil, menara.getDayaRusak(), target, menara));
@@ -640,16 +690,28 @@ public class GamePanel2D extends JPanel {
             }
         }
 
-        // 5. Pembaruan Proyektil
+        // 5. Pembaruan Proyektil & Jejak Bunga Salju Crystal Frost
+        akumulasiJejakEs += dt;
+        boolean terbitkanJejak = false;
+        if (akumulasiJejakEs >= 0.035) {
+            akumulasiJejakEs = 0.0;
+            terbitkanJejak = true;
+        }
         Iterator<Proyektil> itProy = proyektilAktif.iterator();
         while (itProy.hasNext()) {
             Proyektil p = itProy.next();
             boolean kena = p.perbaruiPosisi(dt, musuhAktif);
+            if (p.isAktif() && terbitkanJejak && p.getSumberMenara() instanceof MenaraEs && partikelEs.size() < 160) {
+                tambahPartikelEs(p.getKoordinatX(), p.getKoordinatY(),
+                        (Math.random() - 0.5) * 0.45, (Math.random() - 0.5) * 0.45,
+                        0.42, 0, new Color(180, 242, 255));
+            }
             if (kena) {
                 if (p.getSumberMenara() instanceof MenaraMeriam) {
                     efekLedakan.add(new EfekLedakan(p.getKoordinatX(), p.getKoordinatY(), 1.8, new Color(235, 130, 48)));
                 } else if (p.getSumberMenara() instanceof MenaraEs) {
-                    efekLedakan.add(new EfekLedakan(p.getKoordinatX(), p.getKoordinatY(), 0.7, TemaFortress.BIRU_ES));
+                    efekLedakan.add(new EfekLedakan(p.getKoordinatX(), p.getKoordinatY(), 0.75, TemaFortress.BIRU_ES));
+                    picuLedakanKristalEs2D(p.getKoordinatX(), p.getKoordinatY());
                 }
             }
             if (!p.isAktif()) {
@@ -715,6 +777,44 @@ public class GamePanel2D extends JPanel {
             if (t.usia >= t.durasi) {
                 itTeks.remove();
             }
+        }
+        Iterator<PartikelEs2D> itEs = partikelEs.iterator();
+        while (itEs.hasNext()) {
+            PartikelEs2D pe = itEs.next();
+            pe.usia += dt;
+            if (pe.usia >= pe.durasi) {
+                itEs.remove();
+                continue;
+            }
+            pe.x += pe.vx * dt;
+            pe.y += pe.vy * dt;
+            pe.rotasi += pe.kecepatanPutar * dt;
+        }
+    }
+
+    private void tambahPartikelEs(double x, double y, double vx, double vy, double durasi, int jenis, Color warna) {
+        if (partikelEs.size() >= 180) {
+            partikelEs.remove(0);
+        }
+        PartikelEs2D p = new PartikelEs2D();
+        p.x = x;
+        p.y = y;
+        p.vx = vx;
+        p.vy = vy;
+        p.durasi = durasi;
+        p.jenis = jenis;
+        p.warna = warna;
+        p.rotasi = Math.random() * Math.PI * 2;
+        p.kecepatanPutar = (Math.random() - 0.5) * 6.0;
+        partikelEs.add(p);
+    }
+
+    private void picuLedakanKristalEs2D(double x, double y) {
+        tambahPartikelEs(x, y, 0, -0.12, 0.65, 2, new Color(165, 236, 255));
+        for (int i = 0; i < 6; i++) {
+            double a = (i / 6.0) * Math.PI * 2;
+            tambahPartikelEs(x, y, Math.cos(a) * 1.15, Math.sin(a) * 1.15, 0.52, 1, new Color(90, 224, 255));
+            tambahPartikelEs(x, y, Math.cos(a + 0.5) * 0.72, Math.sin(a + 0.5) * 0.72, 0.62, 0, new Color(230, 252, 255));
         }
     }
 
@@ -786,12 +886,10 @@ public class GamePanel2D extends JPanel {
                 tulisStatus("Unit berhasil ditempatkan di petak (" + gx + ", " + gy + ").");
                 perbaruiHud();
             } else {
-                Petak p = peta.cariPetak(gx, gy);
-                if (p.isTerisiUnit()) {
-                    tulisStatus("Petak (" + gx + ", " + gy + ") sudah terisi unit.");
-                } else {
-                    tulisStatus("Tidak bisa menempatkan unit di petak ini (periksa jenis petak atau koin).");
-                }
+                String alasan = layananPermainan.getPesanKesalahanTerakhir();
+                tulisStatus((alasan != null && !alasan.isEmpty())
+                        ? alasan
+                        : "Tidak bisa menempatkan unit di petak ini (periksa jenis petak atau koin).");
             }
             return;
         }
@@ -827,7 +925,9 @@ public class GamePanel2D extends JPanel {
                 perbaruiHud();
                 perbaruiInspektor();
             } else {
-                tulisStatus("Koin tidak cukup untuk upgrade (butuh " + biaya + " Koin).");
+                String alasan = layananPermainan.getPesanKesalahanTerakhir();
+                tulisStatus((alasan != null && !alasan.isEmpty())
+                        ? alasan : "Koin tidak cukup untuk upgrade (butuh " + biaya + " Koin).");
             }
         } else if (unitMeleeTerpilih != null) {
             int biaya = unitMeleeTerpilih.getBiayaUpgrade();
@@ -836,7 +936,9 @@ public class GamePanel2D extends JPanel {
                 perbaruiHud();
                 perbaruiInspektor();
             } else {
-                tulisStatus("Koin tidak cukup untuk upgrade (butuh " + biaya + " Koin).");
+                String alasan = layananPermainan.getPesanKesalahanTerakhir();
+                tulisStatus((alasan != null && !alasan.isEmpty())
+                        ? alasan : "Koin tidak cukup untuk upgrade (butuh " + biaya + " Koin).");
             }
         }
     }
@@ -857,18 +959,24 @@ public class GamePanel2D extends JPanel {
 
     private void perbaruiInspektor() {
         if (menaraTerpilih != null) {
-            lblInspektorJudul.setText(menaraTerpilih.getNama() + " (Lv." + menaraTerpilih.getLevel() + ")");
+            lblInspektorJudul.setText(menaraTerpilih.getNama()
+                    + " (Lv." + menaraTerpilih.getLevel() + "/" + Menara.LEVEL_MAKS + ")");
             lblInspektorDetail.setText(String.format(
                     "<html>Daya Rusak: <b>%d</b><br>Jangkauan: <b>%.1f petak</b><br>Strategi: %s</html>",
                     menaraTerpilih.getDayaRusak(),
                     menaraTerpilih.getJangkauan(),
                     menaraTerpilih.getStrategiSerangan().getDeskripsiStrategi()));
-            btnUpgradeUnit.setText("Upgrade (" + menaraTerpilih.getBiayaUpgrade() + " Koin)");
+            boolean maks = menaraTerpilih.sudahLevelMaks();
+            btnUpgradeUnit.setEnabled(!maks);
+            btnUpgradeUnit.setText(maks
+                    ? "Level Maks (Lv." + Menara.LEVEL_MAKS + ")"
+                    : "Upgrade (" + menaraTerpilih.getBiayaUpgrade() + " Koin)");
             btnUpgradeUnit.setVisible(true);
             btnJualMenara.setText("Jual Menara (+" + menaraTerpilih.hitungHargaJual() + " Koin)");
             btnJualMenara.setVisible(true);
         } else if (unitMeleeTerpilih != null) {
-            lblInspektorJudul.setText(unitMeleeTerpilih.getNama() + " (Lv." + unitMeleeTerpilih.getLevel() + ")");
+            lblInspektorJudul.setText(unitMeleeTerpilih.getNama()
+                    + " (Lv." + unitMeleeTerpilih.getLevel() + "/" + UnitMelee.LEVEL_MAKS + ")");
             String ekstra = (unitMeleeTerpilih instanceof PenjagaPerisai)
                     ? "Armor: " + ((PenjagaPerisai) unitMeleeTerpilih).getArmorPerisai()
                     + " | Hadang: " + ((PenjagaPerisai) unitMeleeTerpilih).getKapasitasHadang()
@@ -879,7 +987,11 @@ public class GamePanel2D extends JPanel {
                     unitMeleeTerpilih.getHpMaks(),
                     unitMeleeTerpilih.getDayaRusakMelee(),
                     ekstra));
-            btnUpgradeUnit.setText("Upgrade (" + unitMeleeTerpilih.getBiayaUpgrade() + " Koin)");
+            boolean maks = unitMeleeTerpilih.sudahLevelMaks();
+            btnUpgradeUnit.setEnabled(!maks);
+            btnUpgradeUnit.setText(maks
+                    ? "Level Maks (Lv." + UnitMelee.LEVEL_MAKS + ")"
+                    : "Upgrade (" + unitMeleeTerpilih.getBiayaUpgrade() + " Koin)");
             btnUpgradeUnit.setVisible(true);
             btnJualMenara.setVisible(false);
         } else {
@@ -1247,23 +1359,52 @@ public class GamePanel2D extends JPanel {
                     g2.drawArc(px + ukuranPetak / 2 - 8, py + ukuranPetak / 2 - 10, 16, 20, -60, 120);
                     g2.drawLine(px + ukuranPetak / 2 - 6, py + ukuranPetak / 2, px + ukuranPetak / 2 + 10, py + ukuranPetak / 2);
                 } else if (m instanceof MenaraMeriam) {
-                    // Menara besi gelap + laras meriam
-                    g2.setColor(new Color(52, 50, 50));
-                    g2.fillOval(px + pad + 5, py + pad + 6, w - 10, h - 10);
-                    g2.setColor(new Color(220, 125, 45));
-                    g2.fillRect(px + ukuranPetak / 2 - 2, py + ukuranPetak / 2 - 5, 16, 10);
-                    g2.setColor(TemaFortress.BATU_PASIR);
-                    g2.drawOval(px + pad + 5, py + pad + 6, w - 10, h - 10);
+                    if (gambarMeriam != null) {
+                        Object hintLama = g2.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+                        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                        int ukuranSprite = ukuranPetak - 8;
+                        g2.drawImage(gambarMeriam, px + 4, py + 2, ukuranSprite, ukuranSprite, null);
+                        if (hintLama != null) {
+                            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, hintLama);
+                        }
+                    } else {
+                        // Fallback menara besi gelap + laras meriam
+                        g2.setColor(new Color(52, 50, 50));
+                        g2.fillOval(px + pad + 5, py + pad + 6, w - 10, h - 10);
+                        g2.setColor(new Color(220, 125, 45));
+                        g2.fillRect(px + ukuranPetak / 2 - 2, py + ukuranPetak / 2 - 5, 16, 10);
+                        g2.setColor(TemaFortress.BATU_PASIR);
+                        g2.drawOval(px + pad + 5, py + pad + 6, w - 10, h - 10);
+                    }
                 } else if (m instanceof MenaraEs) {
-                    // Obelisk kristal es
+                    MenaraEs menaraEs = (MenaraEs) m;
+                    double charge = chargeEsMap.getOrDefault(m, 0.0) / menaraEs.getDurasiChargeDetik();
                     int cx = px + ukuranPetak / 2;
                     int cy = py + ukuranPetak / 2;
-                    int[] xs = {cx, cx + 12, cx, cx - 12};
-                    int[] ys = {cy - 16, cy, cy + 14, cy};
-                    g2.setColor(TemaFortress.BIRU_ES);
-                    g2.fillPolygon(xs, ys, 4);
-                    g2.setColor(TemaFortress.PERKAMEN);
-                    g2.drawPolygon(xs, ys, 4);
+                    if (gambarEs != null) {
+                        Object hintLama = g2.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+                        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                        int ukuranSprite = ukuranPetak - 4;
+                        g2.drawImage(gambarEs, px + 2, py - 4, ukuranSprite, ukuranSprite + 4, null);
+                        if (hintLama != null) {
+                            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, hintLama);
+                        }
+                    } else {
+                        int[] xs = {cx, cx + 12, cx, cx - 12};
+                        int[] ys = {cy - 16, cy, cy + 14, cy};
+                        g2.setColor(TemaFortress.BIRU_ES);
+                        g2.fillPolygon(xs, ys, 4);
+                        g2.setColor(TemaFortress.PERKAMEN);
+                        g2.drawPolygon(xs, ys, 4);
+                    }
+                    if (charge > 0.02) {
+                        int rGlow = (int) (10 + charge * 10);
+                        int alphaGlow = Math.min(210, (int) (charge * 190));
+                        g2.setColor(new Color(80, 232, 255, alphaGlow));
+                        g2.fillOval(cx - rGlow, cy - 12 - rGlow, rGlow * 2, rGlow * 2);
+                        g2.setColor(new Color(235, 253, 255, alphaGlow));
+                        g2.fillOval(cx - rGlow / 2, cy - 12 - rGlow / 2, rGlow, rGlow);
+                    }
                 }
 
                 // Badge Level
@@ -1391,15 +1532,28 @@ public class GamePanel2D extends JPanel {
                 int px = offsetX + (int) ((p.getKoordinatX() + 0.5) * ukuranPetak);
                 int py = offsetY + (int) ((p.getKoordinatY() + 0.5) * ukuranPetak);
                 if (p.getSumberMenara() instanceof MenaraMeriam) {
-                    g2.setColor(TemaFortress.BATU_GELAP);
+                    g2.setColor(new Color(16, 16, 20));
                     g2.fillOval(px - 6, py - 6, 12, 12);
-                    g2.setColor(TemaFortress.EMAS);
+                    g2.setColor(new Color(52, 52, 58));
                     g2.drawOval(px - 6, py - 6, 12, 12);
                 } else if (p.getSumberMenara() instanceof MenaraEs) {
-                    g2.setColor(TemaFortress.BIRU_ES);
-                    g2.fillOval(px - 5, py - 5, 10, 10);
-                    g2.setColor(TemaFortress.PERKAMEN);
-                    g2.drawOval(px - 5, py - 5, 10, 10);
+                    AffineTransform old = g2.getTransform();
+                    g2.translate(px, py);
+                    g2.rotate(waktuAnimasi * 9.0);
+                    int[] xs = {0, 5, 0, -5};
+                    int[] ys = {-10, 0, 8, 0};
+                    g2.setColor(new Color(60, 226, 255));
+                    g2.fillPolygon(xs, ys, 4);
+                    g2.setColor(new Color(235, 252, 255));
+                    g2.drawPolygon(xs, ys, 4);
+                    g2.setTransform(old);
+                    for (int k = 0; k < 2; k++) {
+                        double a = waktuAnimasi * 8.0 + k * Math.PI;
+                        int ox = px + (int) Math.round(Math.cos(a) * 10);
+                        int oy = py + (int) Math.round(Math.sin(a) * 10);
+                        g2.setColor(new Color(180, 245, 255));
+                        g2.fillOval(ox - 2, oy - 2, 5, 5);
+                    }
                 } else {
                     g2.setColor(TemaFortress.PERKAMEN);
                     g2.fillOval(px - 4, py - 4, 8, 8);
@@ -1417,6 +1571,29 @@ public class GamePanel2D extends JPanel {
                 g2.setColor(new Color(e.warna.getRed(), e.warna.getGreen(), e.warna.getBlue(), alpha));
                 g2.setStroke(new BasicStroke(2.5f));
                 g2.drawOval(cx - r, cy - r, r * 2, r * 2);
+            }
+            for (PartikelEs2D pe : partikelEs) {
+                double t = Math.min(1.0, pe.usia / pe.durasi);
+                int alpha = Math.max(0, (int) ((1.0 - t * t) * 210));
+                int cx = offsetX + (int) ((pe.x + 0.5) * ukuranPetak);
+                int cy = offsetY + (int) ((pe.y + 0.5) * ukuranPetak);
+                if (pe.jenis == 2) {
+                    int rm = (int) ((0.35 + 0.55 * t) * ukuranPetak);
+                    g2.setColor(new Color(175, 238, 255, alpha / 3));
+                    g2.fillOval(cx - rm, cy - rm, rm * 2, rm * 2);
+                } else if (pe.jenis == 0) {
+                    g2.setColor(new Color(pe.warna.getRed(), pe.warna.getGreen(), pe.warna.getBlue(), alpha));
+                    g2.setStroke(new BasicStroke(1.5f));
+                    for (int k = 0; k < 3; k++) {
+                        double a = pe.rotasi + k * (Math.PI / 3.0);
+                        int dx = (int) Math.round(Math.cos(a) * 6);
+                        int dy = (int) Math.round(Math.sin(a) * 6);
+                        g2.drawLine(cx - dx, cy - dy, cx + dx, cy + dy);
+                    }
+                } else {
+                    g2.setColor(new Color(pe.warna.getRed(), pe.warna.getGreen(), pe.warna.getBlue(), alpha));
+                    g2.fillRect(cx - 2, cy - 2, 5, 5);
+                }
             }
         }
 

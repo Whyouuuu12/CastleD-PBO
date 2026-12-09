@@ -8,15 +8,15 @@ public abstract class Musuh implements DapatDiserang, DapatDiperlambat {
     private double posisiX;
     private double posisiY;
     private int hp;
-    private final int hpMaks;
+    private int hpMaks;
     private double kecepatan;
     private final double kecepatanDasar;
     private double pengaliEventAktif;
     private double faktorLambatAktif;
     private double sisaDurasiLambat;
     private final int hadiahKoin;
-    private final int dayaSerangMarkas;
-    private final int dayaSerangMelee;
+    private int dayaSerangMarkas;
+    private int dayaSerangMelee;
     private double sisaCooldownSerang;
     private boolean sedangDihadang;
     private boolean sudahMencapaiMarkas;
@@ -75,6 +75,18 @@ public abstract class Musuh implements DapatDiserang, DapatDiperlambat {
         if (pengali > 1.0) {
             this.pengaliEventAktif = pengali;
             hitungUlangKecepatan();
+        }
+    }
+
+    /**
+     * Mengalikan HP maksimum dan daya serang musuh (melee & markas) sesuai tingkat kesulitan (misal HARD = 2.5x).
+     */
+    public void terapkanSkalaKesulitan(double pengaliKekuatan) {
+        if (pengaliKekuatan > 0.0 && Math.abs(pengaliKekuatan - 1.0) > 0.001) {
+            this.hpMaks = Math.max(1, (int) Math.round(this.hpMaks * pengaliKekuatan));
+            this.hp = this.hpMaks;
+            this.dayaSerangMarkas = Math.max(1, (int) Math.round(this.dayaSerangMarkas * pengaliKekuatan));
+            this.dayaSerangMelee = Math.max(1, (int) Math.round(this.dayaSerangMelee * pengaliKekuatan));
         }
     }
 
@@ -145,6 +157,10 @@ public abstract class Musuh implements DapatDiserang, DapatDiperlambat {
 
     public int getDayaSerangMarkas() {
         return dayaSerangMarkas;
+    }
+
+    public int getDayaSerangMelee() {
+        return dayaSerangMelee;
     }
 
     public boolean isSedangDihadang() {

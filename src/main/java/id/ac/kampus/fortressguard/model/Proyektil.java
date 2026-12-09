@@ -8,6 +8,7 @@ import java.util.List;
 public class Proyektil {
     private double koordinatX;
     private double koordinatY;
+    private final double jarakAwal;
     private final double kecepatanLuncur;
     private final int nilaiKerusakan;
     private final DapatDiserang target;
@@ -21,6 +22,12 @@ public class Proyektil {
     public Proyektil(double x, double y, double spd, int dmg, DapatDiserang target, Menara sumberMenara) {
         this.koordinatX = x;
         this.koordinatY = y;
+        if (target instanceof Musuh) {
+            Musuh m = (Musuh) target;
+            this.jarakAwal = Math.max(0.25, Math.hypot(m.getPosisiX() - x, m.getPosisiY() - y));
+        } else {
+            this.jarakAwal = 1.0;
+        }
         this.kecepatanLuncur = Math.max(1.0, spd);
         this.nilaiKerusakan = Math.max(1, dmg);
         this.target = target;
@@ -99,5 +106,14 @@ public class Proyektil {
 
     public boolean isAktif() {
         return aktif;
+    }
+
+    public double getProgresTerbang() {
+        if (!(target instanceof Musuh)) {
+            return 1.0;
+        }
+        Musuh m = (Musuh) target;
+        double sisa = Math.hypot(m.getPosisiX() - koordinatX, m.getPosisiY() - koordinatY);
+        return Math.max(0.0, Math.min(1.0, 1.0 - (sisa / jarakAwal)));
     }
 }

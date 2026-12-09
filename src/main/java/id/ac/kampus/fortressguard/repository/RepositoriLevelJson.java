@@ -1,5 +1,6 @@
 package id.ac.kampus.fortressguard.repository;
 
+import id.ac.kampus.fortressguard.exception.FortressGuardException;
 import id.ac.kampus.fortressguard.model.KonfigurasiLevel;
 
 import java.io.IOException;
@@ -13,16 +14,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Implementasi RepositoriLevel berbasis berkas JSON lokal (data/waves_config.json).
+ * Implementasi RepositoriLevel (Repository<KonfigurasiLevel, String>) berbasis berkas JSON lokal
+ * dengan 2 tingkat kesulitan: NORMAL dan HARD.
  */
 public class RepositoriLevelJson implements RepositoriLevel {
+    private static final Logger LOGGER = Logger.getLogger(RepositoriLevelJson.class.getName());
     private static final Pattern POLA_LEVEL = Pattern.compile(
             "\\{\"kodeLevel\":\"([^\"]+)\",\"koinAwal\":(\\d+),\"nyawaMarkasAwal\":(\\d+),"
-                    + "\"jumlahGelombang\":(\\d+),\"musuhPerGelombang\":(\\d+),\"jedaSpawnDetik\":([0-9]+(?:\\.[0-9]+)?)\\}");
+                    + "\"jumlahGelombang\":(\\d+),\"musuhPerGelombang\":(\\d+),\"jedaSpawnDetik\":([0-9]+(?:\\.[0-9]+)?)"
+                    + "(?:,\"pengaliKekuatanMusuh\":([0-9]+(?:\\.[0-9]+)?))?"
+                    + "(?:,\"bonusSeranganAwal\":(\\d+))?\\}");
 
     private final String namaBerkasLevel;
     private final Map<String, KonfigurasiLevel> cacheLevel;
@@ -39,9 +47,8 @@ public class RepositoriLevelJson implements RepositoriLevel {
     }
 
     private void inisialisasiDefault() {
-        cacheLevel.put("LVL-01", new KonfigurasiLevel("LVL-01", 350, 20, 3, 5, 1.4));
-        cacheLevel.put("LVL-02", new KonfigurasiLevel("LVL-02", 420, 18, 6, 7, 1.15));
-        cacheLevel.put("KUSTOM", new KonfigurasiLevel("KUSTOM", 400, 20, 4, 6, 1.25));
+        cacheLevel.put("NORMAL", new KonfigurasiLevel("NORMAL", 350, 20, 3, 5, 1.40, 1.0, 0));
+        cacheLevel.put("HARD", new KonfigurasiLevel("HARD", 450, 20, 4, 6, 1.20, 2.5, 8));
     }
 
     private void muatDariBerkas() {
@@ -53,6 +60,7 @@ public class RepositoriLevelJson implements RepositoriLevel {
         try {
             String isi = Files.readString(path, StandardCharsets.UTF_8);
             Matcher m = POLA_LEVEL.matcher(isi);
+            Map<String, KonfigurasiLevel> termuat = new LinkedHashMap<>();
             while (m.find()) {
                 String kode = m.group(1);
                 int koin = Integer.parseInt(m.group(2));
@@ -60,10 +68,20 @@ public class RepositoriLevelJson implements RepositoriLevel {
                 int gelombang = Integer.parseInt(m.group(4));
                 int musuhPerGel = Integer.parseInt(m.group(5));
                 double jeda = Double.parseDouble(m.group(6));
-                cacheLevel.put(kode, new KonfigurasiLevel(kode, koin, nyawa, gelombang, musuhPerGel, jeda));
+                double pengali = (m.group(7) != null)
+                        ? Double.parseDouble(m.group(7))
+                        : ("HARD".equalsIgnoreCase(kode) ? 2.5 : 1.0);
+                int bonusAtt = (m.group(8) != null)
+                        ? Integer.parseInt(m.group(8))
+                        : ("HARD".equalsIgnoreCase(kode) ? 8 : 0);
+                termuat.put(kode, new KonfigurasiLevel(
+                        kode, koin, nyawa, gelombang, musuhPerGel, jeda, pengali, bonusAtt));
             }
-        } catch (IOException | IllegalArgumentException ignored) {
-            // Pertahankan default jika berkas tidak terbaca
+            if (!termuat.isEmpty()) {
+                cacheLevel.putAll(termuat);
+            }
+        } catch (IOException | FortressGuardException | IllegalArgumentException ex) {
+            LOGGER.log(Level.WARNING, "Gagal memuat konfigurasi level dari " + namaBerkasLevel + "; menggunakan default.", ex);
         }
     }
 
@@ -81,9 +99,11 @@ public class RepositoriLevelJson implements RepositoriLevel {
                 KonfigurasiLevel k = daftar.get(i);
                 sb.append(String.format(Locale.US,
                         "  {\"kodeLevel\":\"%s\",\"koinAwal\":%d,\"nyawaMarkasAwal\":%d,"
-                                + "\"jumlahGelombang\":%d,\"musuhPerGelombang\":%d,\"jedaSpawnDetik\":%.2f}",
+                                + "\"jumlahGelombang\":%d,\"musuhPerGelombang\":%d,\"jedaSpawnDetik\":%.2f,"
+                                + "\"pengaliKekuatanMusuh\":%.2f,\"bonusSeranganAwal\":%d}",
                         k.getKodeLevel(), k.getKoinAwal(), k.getNyawaMarkasAwal(),
-                        k.getJumlahGelombang(), k.getMusuhPerGelombang(), k.getJedaSpawnDetik()));
+                        k.getJumlahGelombang(), k.getMusuhPerGelombang(), k.getJedaSpawnDetik(),
+                        k.getPengaliKekuatanMusuh(), k.getBonusSeranganAwal()));
                 if (i < daftar.size() - 1) {
                     sb.append(",");
                 }
@@ -91,13 +111,13 @@ public class RepositoriLevelJson implements RepositoriLevel {
             }
             sb.append("]\n");
             Files.writeString(path, sb.toString(), StandardCharsets.UTF_8);
-        } catch (IOException ignored) {
-            // Aman jika gagal menulis
+        } catch (IOException ex) {
+            LOGGER.log(Level.WARNING, "Gagal menulis konfigurasi level ke berkas " + namaBerkasLevel, ex);
         }
     }
 
     @Override
-    public void simpanKonfigurasi(KonfigurasiLevel konfigurasi) {
+    public void simpan(KonfigurasiLevel konfigurasi) {
         if (konfigurasi != null) {
             cacheLevel.put(konfigurasi.getKodeLevel(), konfigurasi);
             tulisKeBerkas();
@@ -105,16 +125,32 @@ public class RepositoriLevelJson implements RepositoriLevel {
     }
 
     @Override
-    public KonfigurasiLevel bacaKonfigurasi(String kodeLevel) {
-        KonfigurasiLevel k = cacheLevel.get(kodeLevel);
-        if (k != null) {
-            return k;
+    public Optional<KonfigurasiLevel> cariBerdasarkanId(String id) {
+        if (id == null) {
+            return Optional.empty();
         }
-        return new KonfigurasiLevel(kodeLevel, 350, 20, 3, 5, 1.4);
+        return Optional.ofNullable(cacheLevel.get(id));
     }
 
     @Override
-    public List<KonfigurasiLevel> ambilSemuaKonfigurasi() {
+    public List<KonfigurasiLevel> ambilSemua() {
         return Collections.unmodifiableList(new ArrayList<>(cacheLevel.values()));
+    }
+
+    @Override
+    public boolean hapusBerdasarkanId(String id) {
+        if (id == null || cacheLevel.remove(id) == null) {
+            return false;
+        }
+        tulisKeBerkas();
+        return true;
+    }
+
+    @Override
+    public KonfigurasiLevel bacaKonfigurasi(String kodeLevel) {
+        return cariBerdasarkanId(kodeLevel)
+                .orElseGet(() -> "HARD".equalsIgnoreCase(kodeLevel)
+                        ? new KonfigurasiLevel("HARD", 450, 20, 4, 6, 1.20, 2.5, 8)
+                        : new KonfigurasiLevel(kodeLevel, 350, 20, 3, 5, 1.40, 1.0, 0));
     }
 }

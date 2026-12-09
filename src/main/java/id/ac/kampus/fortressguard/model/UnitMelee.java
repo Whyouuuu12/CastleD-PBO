@@ -1,10 +1,16 @@
 package id.ac.kampus.fortressguard.model;
 
+import id.ac.kampus.fortressguard.exception.BatasLevelMaksimumException;
+
+import java.util.Objects;
+
 /**
  * Kelas abstrak UnitMelee yang ditempatkan di petak jalur untuk menghadang musuh.
  * Hanya mengimplementasikan DapatDiserang (memenuhi ISP & LSP).
  */
 public abstract class UnitMelee implements DapatDiserang {
+    public static final int LEVEL_MAKS = 5;
+
     private final String nama;
     private final int posisiX;
     private final int posisiY;
@@ -14,6 +20,7 @@ public abstract class UnitMelee implements DapatDiserang {
     private final int biaya;
     private int level;
     private double sisaCooldownSerang;
+    private boolean bonusAwalDiterapkan;
     private final double jedaSerangDetik;
 
     public UnitMelee(String nama, int posisiX, int posisiY, int hp, int dayaRusakMelee,
@@ -31,10 +38,24 @@ public abstract class UnitMelee implements DapatDiserang {
     }
 
     public void tingkatkanLevel() {
+        if (sudahLevelMaks()) {
+            throw new BatasLevelMaksimumException(nama, LEVEL_MAKS);
+        }
         this.level++;
         this.dayaRusakMelee += 10;
         this.hpMaks += 40;
         this.hp = Math.min(this.hpMaks, this.hp + 40);
+    }
+
+    public boolean sudahLevelMaks() {
+        return this.level >= LEVEL_MAKS;
+    }
+
+    public void tambahBonusSeranganAwal(int bonusAtt) {
+        if (!bonusAwalDiterapkan && bonusAtt > 0) {
+            this.dayaRusakMelee += bonusAtt;
+            this.bonusAwalDiterapkan = true;
+        }
     }
 
     public void kurangiCooldown(double deltaDetik) {
@@ -105,4 +126,17 @@ public abstract class UnitMelee implements DapatDiserang {
     }
 
     public abstract void bertarung(Musuh target);
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        UnitMelee unitMelee = (UnitMelee) o;
+        return posisiX == unitMelee.posisiX && posisiY == unitMelee.posisiY;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(getClass(), posisiX, posisiY);
+    }
 }

@@ -6,6 +6,7 @@ export type AssetKey =
   | 'gate'
   | 'archer'
   | 'cannon'
+  | 'cannonball'
   | 'ice'
   | 'knight'
   | 'shield'
@@ -17,6 +18,7 @@ const ALL_KEYS: AssetKey[] = [
   'gate',
   'archer',
   'cannon',
+  'cannonball',
   'ice',
   'knight',
   'shield',
@@ -49,6 +51,13 @@ export class AssetManager3D {
             if ((obj as THREE.Mesh).isMesh) {
               obj.castShadow = true;
               obj.receiveShadow = true;
+              if (key === 'cannonball') {
+                (obj as THREE.Mesh).material = new THREE.MeshStandardMaterial({
+                  color: 0x111114,
+                  roughness: 0.58,
+                  metalness: 0.18,
+                });
+              }
             }
           });
           this.loadedTemplates.set(key, group);
@@ -69,7 +78,20 @@ export class AssetManager3D {
     const box = new THREE.Box3().setFromObject(group);
     const size = box.getSize(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-    const targetSize = key === 'fortress' ? 9.6 : key === 'gate' ? 2.75 : key === 'boss' ? 1.55 : 1.35;
+    const targetSize =
+      key === 'fortress'
+        ? 9.6
+        : key === 'gate'
+        ? 2.75
+        : key === 'ice'
+        ? 2.55
+        : key === 'cannon'
+        ? 1.85
+        : key === 'cannonball'
+        ? 0.48
+        : key === 'boss'
+        ? 1.55
+        : 1.35;
     const scale = targetSize / maxDim;
     group.scale.setScalar(scale);
     const newBox = new THREE.Box3().setFromObject(group);
@@ -81,7 +103,25 @@ export class AssetManager3D {
     const custom = this.loadedTemplates.get(key);
     if (custom) {
       const wrapper = new THREE.Group();
-      wrapper.add(custom.clone(true));
+      const cloned = custom.clone(true);
+      if (key === 'ice') {
+        cloned.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const lower = (mesh.name || '').toLowerCase();
+          const isMainCrystal = lower.includes('crystal') && !lower.includes('moon');
+          if (isMainCrystal) {
+            if (Array.isArray(mesh.material)) {
+              mesh.material = mesh.material.map((m) => m.clone());
+            } else if (mesh.material) {
+              mesh.material = mesh.material.clone();
+            }
+            mesh.userData.isMainIceCrystal = true;
+            mesh.userData.baseLocalY = mesh.position.y;
+          }
+        });
+      }
+      wrapper.add(cloned);
       return wrapper;
     }
     switch (key) {
@@ -89,6 +129,7 @@ export class AssetManager3D {
       case 'gate': return this.buildGateMesh();
       case 'archer': return this.buildArcherMesh();
       case 'cannon': return this.buildCannonMesh();
+      case 'cannonball': return this.buildCannonballMesh();
       case 'ice': return this.buildIceMesh();
       case 'knight': return this.buildKnightMesh();
       case 'shield': return this.buildShieldMesh();
@@ -262,6 +303,15 @@ export class AssetManager3D {
     ring.position.set(-0.48, 0.75, 0);
     g.add(ring);
 
+    return this.enableShadows(g);
+  }
+
+  private buildCannonballMesh(): THREE.Group {
+    const g = new THREE.Group();
+    const iron = new THREE.MeshStandardMaterial({ color: 0x111114, metalness: 0.18, roughness: 0.58 });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), iron);
+    ball.position.y = 0.24;
+    g.add(ball);
     return this.enableShadows(g);
   }
 

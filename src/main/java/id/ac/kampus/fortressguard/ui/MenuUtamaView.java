@@ -1,5 +1,6 @@
 package id.ac.kampus.fortressguard.ui;
 
+import id.ac.kampus.fortressguard.exception.FortressGuardException;
 import id.ac.kampus.fortressguard.model.KonfigurasiLevel;
 import id.ac.kampus.fortressguard.model.ProfilPemain;
 import id.ac.kampus.fortressguard.service.LayananLevelKustom;
@@ -46,7 +47,7 @@ public class MenuUtamaView extends JFrame {
     private final JTextField inputNamaProfil;
     private final JPanel wadahKartuLevel;
     private final JPanel wadahRingkasanSkor;
-    private String kodeLevelTerpilih = "LVL-01";
+    private String kodeLevelTerpilih = "NORMAL";
 
     public MenuUtamaView(LayananPermainan layananPermainan, LayananLevelKustom layananLevel) {
         this.layananPermainan = layananPermainan;
@@ -215,10 +216,11 @@ public class MenuUtamaView extends JFrame {
         ButtonGroup grup = new ButtonGroup();
         List<KonfigurasiLevel> daftarLevel = layananLevel.ambilSemuaLevel();
         for (KonfigurasiLevel k : daftarLevel) {
+            String bonusTeks = k.getBonusSeranganAwal() > 0 ? " | +" + k.getBonusSeranganAwal() + " ATT" : "";
             String teks = String.format(
-                    "<html><b>%s</b>  |  Koin Awal: %d  |  Markas: %d HP  |  %d Gelombang (%d musuh/gel)</html>",
-                    k.getKodeLevel(), k.getKoinAwal(), k.getNyawaMarkasAwal(),
-                    k.getJumlahGelombang(), k.getMusuhPerGelombang());
+                    "<html><b>%s (Musuh %.1fx)</b>  |  Koin: %d%s  |  Markas: %d HP  |  %d Gelombang</html>",
+                    k.getKodeLevel(), k.getPengaliKekuatanMusuh(), k.getKoinAwal(), bonusTeks,
+                    k.getNyawaMarkasAwal(), k.getJumlahGelombang());
             JRadioButton radio = new JRadioButton(teks);
             radio.setBackground(TemaFortress.BATU_KARTU);
             radio.setForeground(TemaFortress.PERKAMEN);
@@ -275,16 +277,17 @@ public class MenuUtamaView extends JFrame {
     }
 
     private ProfilPemain bacaProfilValid() {
-        String nama = inputNamaProfil.getText().trim();
-        if (nama.isEmpty()) {
+        String nama = inputNamaProfil.getText();
+        try {
+            return new ProfilPemain(nama);
+        } catch (FortressGuardException | IllegalArgumentException ex) {
             JOptionPane.showMessageDialog(this,
-                    "Nama profil tidak boleh kosong.",
+                    ex.getMessage(),
                     "Validasi Profil",
                     JOptionPane.WARNING_MESSAGE);
             inputNamaProfil.requestFocusInWindow();
             return null;
         }
-        return new ProfilPemain(nama);
     }
 
     private void mulaiPermainanDariMenu() {

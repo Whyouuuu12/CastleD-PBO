@@ -11,6 +11,7 @@ import {
   UnitMelee,
 } from '../domain/entities';
 import { AssetManager3D } from './AssetManager3D';
+import { CrystalFrostVfxWeb3D } from './CrystalFrostVfxWeb3D';
 
 export type PlacementMode = 'none' | 'archer' | 'cannon' | 'ice' | 'knight' | 'shield';
 
@@ -39,10 +40,11 @@ export class FortressScene3D {
 
   private readonly tileMeshes: THREE.Mesh[] = [];
   private readonly towerMeshes = new Map<number, THREE.Group>();
-  private readonly meleeMeshes = new Map<number, THREE.Group>();
+  private readonly meleeMeshes = new Map<number, { group: THREE.Group; hpFill: THREE.Mesh }>();
   private readonly enemyMeshes = new Map<number, { group: THREE.Group; hpFill: THREE.Mesh }>();
-  private readonly projectileMeshes = new Map<number, THREE.Mesh>();
+  private readonly projectileMeshes = new Map<number, THREE.Object3D>();
   private readonly impactRings: ImpactRing[] = [];
+  private readonly crystalVfx: CrystalFrostVfxWeb3D;
 
   private readonly hoverHighlight: THREE.Mesh;
   private readonly rangeRing: THREE.Mesh;
@@ -88,6 +90,7 @@ export class FortressScene3D {
 
     this.setupLighting();
     this.setupEnvironment();
+    this.crystalVfx = new CrystalFrostVfxWeb3D(this.scene);
 
     // Hover highlight & range ring
     this.hoverHighlight = new THREE.Mesh(
@@ -169,8 +172,8 @@ export class FortressScene3D {
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x6f6c66, roughness: 0.92 });
 
     const treeCoords: Array<[number, number]> = [
-      [-13, -9], [-9, -10], [-4, -10], [3, -10], [10, -9], [16, -8],
-      [-13, 9], [-7, 10], [0, 10], [8, 10], [15, 8], [17, 1],
+      [-13, -9], [-9, -10], [-4, -10], [3, -10], [10, -9], [18, -9],
+      [-13, 9], [-7, 10], [0, 10], [8, 10], [17, 9], [22, 1],
     ];
     for (const [tx, tz] of treeCoords) {
       const tree = new THREE.Group();
@@ -265,12 +268,37 @@ export class FortressScene3D {
   public clearDynamicEntities(): void {
     for (const g of this.towerMeshes.values()) this.scene.remove(g);
     this.towerMeshes.clear();
-    for (const g of this.meleeMeshes.values()) this.scene.remove(g);
+    for (const u of this.meleeMeshes.values()) this.scene.remove(u.group);
     this.meleeMeshes.clear();
     for (const e of this.enemyMeshes.values()) this.scene.remove(e.group);
     this.enemyMeshes.clear();
     for (const p of this.projectileMeshes.values()) this.scene.remove(p);
     this.projectileMeshes.clear();
+    if (this.crystalVfx) {
+      this.crystalVfx.clear();
+    }
+  }
+
+  public emitIceCharging(gx: number, gy: number, level: number, dt: number): void {
+    if (!this.activeSession) return;
+    const pos = this.gridToWorld(gx, gy, this.activeSession.getPetaPermainan());
+    const scaleBonus = 1 + (level - 1) * 0.08;
+    const crownY = 0.62 + 2.15 * scaleBonus;
+    this.crystalVfx.emitChargingEnergy(pos.x, crownY, pos.z, dt);
+  }
+
+  public emitIceCast(gx: number, gy: number, level: number): void {
+    if (!this.activeSession) return;
+    const pos = this.gridToWorld(gx, gy, this.activeSession.getPetaPermainan());
+    const scaleBonus = 1 + (level - 1) * 0.08;
+    const crownY = 0.62 + 2.15 * scaleBonus;
+    this.crystalVfx.emitCastBurst(pos.x, crownY, pos.z);
+  }
+
+  public spawnIceImpactShatter(gx: number, gy: number): void {
+    if (!this.activeSession) return;
+    const pos = this.gridToWorld(gx, gy, this.activeSession.getPetaPermainan());
+    this.crystalVfx.emitImpactShatter(pos.x, 0.85, pos.z);
   }
 
   public triggerFortressHit(): void {
@@ -295,7 +323,8 @@ export class FortressScene3D {
     sesi: SesiPermainan,
     musuhAktif: readonly Musuh[],
     proyektilAktif: readonly Proyektil[],
-    selectedTower: Menara | null
+    selectedTower: Menara | null,
+    iceTowerGlows?: ReadonlyMap<number, number>
   ): void {
     this.animTime += dt;
     const peta = sesi.getPetaPermainan();
@@ -314,6 +343,36 @@ export class FortressScene3D {
       const mesh = this.towerMeshes.get(m.getId())!;
       const scaleBonus = 1 + (m.getLevel() - 1) * 0.08;
       mesh.scale.setScalar(scaleBonus);
+      if (m instanceof MenaraEs) {
+        const pos = this.gridToWorld(m.getPosisiX(), m.getPosisiY(), peta);
+        const glow = iceTowerGlows?.get(m.getId()) ?? 0;
+        const crownY = 0.62 + 2.15 * scaleBonus;
+        this.crystalVfx.syncTowerCharge(m.getId(), mesh, pos.x, crownY, pos.z, glow);
+      } else if (m instanceof MenaraMeriam) {
+        const pos = this.gridToWorld(m.getPosisiX(), m.getPosisiY(), peta);
+        const roadY = peta.getBarisJalur();
+        const defaultAngle = m.getPosisiY() < roadY ? 0.75 : -0.75;
+        let aimTarget: Musuh | null = null;
+        let bestX = -Infinity;
+        for (const e of musuhAktif) {
+          if (!e.isHidup() || e.isSudahMencapaiMarkas()) continue;
+          const d = Math.hypot(e.getPosisiX() - m.getPosisiX(), e.getPosisiY() - m.getPosisiY());
+          if (d <= m.getJangkauan() + 1.8 && e.getPosisiX() > bestX) {
+            bestX = e.getPosisiX();
+            aimTarget = e;
+          }
+        }
+        const targetAngle = aimTarget
+          ? (() => {
+              const tPos = this.gridToWorld(aimTarget.getPosisiX(), aimTarget.getPosisiY(), peta);
+              return Math.atan2(tPos.z - pos.z, -(tPos.x - pos.x));
+            })()
+          : defaultAngle;
+        const speed = aimTarget ? Math.min(1, dt * 9.0) : Math.min(1, dt * 2.5);
+        let diff = ((targetAngle - mesh.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        mesh.rotation.y += diff * speed;
+      }
     }
     for (const [id, mesh] of this.towerMeshes) {
       if (!activeTowerIds.has(id)) {
@@ -321,23 +380,41 @@ export class FortressScene3D {
         this.towerMeshes.delete(id);
       }
     }
+    this.crystalVfx.pruneRemovedTowers(activeTowerIds);
 
-    // 2. Sync Melee Units
+    // 2. Sync Melee Units (with overhead emerald-green HP bar)
     const activeMeleeIds = new Set<number>();
     for (const u of sesi.getDaftarUnitMelee()) {
       if (!u.isHidup()) continue;
       activeMeleeIds.add(u.getId());
       if (!this.meleeMeshes.has(u.getId())) {
-        const mesh = this.assets.createInstance(u.getTipeAsset());
+        const group = this.assets.createInstance(u.getTipeAsset());
+        const hpBg = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.95, 0.14),
+          new THREE.MeshBasicMaterial({ color: 0x1e1b18, side: THREE.DoubleSide })
+        );
+        const hpFill = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.9, 0.1),
+          new THREE.MeshBasicMaterial({ color: 0x2ecc71, side: THREE.DoubleSide })
+        );
+        hpFill.position.z = 0.01;
+        hpBg.add(hpFill);
+        hpBg.position.y = 1.45;
+        group.add(hpBg);
         const pos = this.gridToWorld(u.getPosisiX(), u.getPosisiY(), peta);
-        mesh.position.set(pos.x, 0.22, pos.z);
-        this.scene.add(mesh);
-        this.meleeMeshes.set(u.getId(), mesh);
+        group.position.set(pos.x, 0.22, pos.z);
+        this.scene.add(group);
+        this.meleeMeshes.set(u.getId(), { group, hpFill });
       }
+      const entry = this.meleeMeshes.get(u.getId())!;
+      const ratio = Math.max(0.01, u.getHp() / Math.max(1, u.getHpMaks()));
+      entry.hpFill.scale.x = ratio;
+      entry.hpFill.position.x = -(1 - ratio) * 0.45;
+      entry.hpFill.parent!.lookAt(this.camera.position);
     }
-    for (const [id, mesh] of this.meleeMeshes) {
+    for (const [id, entry] of this.meleeMeshes) {
       if (!activeMeleeIds.has(id)) {
-        this.scene.remove(mesh);
+        this.scene.remove(entry.group);
         this.meleeMeshes.delete(id);
       }
     }
@@ -372,6 +449,9 @@ export class FortressScene3D {
       const ratio = Math.max(0.01, e.getHp() / Math.max(1, e.getHpMaks()));
       entry.hpFill.scale.x = ratio;
       entry.hpFill.position.x = -(1 - ratio) * 0.45;
+      (entry.hpFill.material as THREE.MeshBasicMaterial).color.setHex(
+        e.isSedangMelambat() ? 0x62c8ff : 0xd9483b
+      );
       entry.hpFill.parent!.lookAt(this.camera.position);
     }
     for (const [id, entry] of this.enemyMeshes) {
@@ -386,19 +466,48 @@ export class FortressScene3D {
     for (const p of proyektilAktif) {
       if (!p.isAktif()) continue;
       activeProjIds.add(p.getId());
+      const isCannon = p.getSumber() instanceof MenaraMeriam;
+      const isIce = p.getSumber() instanceof MenaraEs;
       if (!this.projectileMeshes.has(p.getId())) {
-        const isCannon = p.getSumber() instanceof MenaraMeriam;
-        const isIce = p.getSumber() instanceof MenaraEs;
-        const mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(isCannon ? 0.19 : 0.12, 8, 8),
-          new THREE.MeshBasicMaterial({ color: isCannon ? 0x262424 : isIce ? 0x66ccff : 0xf4ebdc })
-        );
-        this.scene.add(mesh);
-        this.projectileMeshes.set(p.getId(), mesh);
+        let obj: THREE.Object3D;
+        if (isCannon) {
+          obj = this.assets.createInstance('cannonball');
+        } else if (isIce) {
+          obj = this.crystalVfx.createIceProjectileGroup();
+        } else {
+          obj = new THREE.Mesh(
+            new THREE.SphereGeometry(0.14, 8, 8),
+            new THREE.MeshBasicMaterial({ color: 0xf4ebdc })
+          );
+        }
+        this.scene.add(obj);
+        this.projectileMeshes.set(p.getId(), obj);
       }
       const mesh = this.projectileMeshes.get(p.getId())!;
       const pos = this.gridToWorld(p.getX(), p.getY(), peta);
-      mesh.position.set(pos.x, 1.25, pos.z);
+      if (isIce) {
+        const scaleBonus = 1 + (p.getSumber().getLevel() - 1) * 0.08;
+        const startY = 0.62 + 2.15 * scaleBonus;
+        const prog = p.getProgresTerbang();
+        const py = startY + (0.85 - startY) * prog;
+        const tPos = this.gridToWorld(p.getTarget().getPosisiX(), p.getTarget().getPosisiY(), peta);
+        this.crystalVfx.updateIceProjectile(
+          mesh as THREE.Group,
+          pos.x,
+          py,
+          pos.z,
+          tPos.x,
+          0.85,
+          tPos.z,
+          dt,
+          p.getId()
+        );
+      } else if (isCannon) {
+        const straightY = 1.12 + (0.68 - 1.12) * p.getProgresTerbang();
+        mesh.position.set(pos.x, straightY, pos.z);
+      } else {
+        mesh.position.set(pos.x, 1.25, pos.z);
+      }
     }
     for (const [id, mesh] of this.projectileMeshes) {
       if (!activeProjIds.has(id)) {
@@ -406,6 +515,8 @@ export class FortressScene3D {
         this.projectileMeshes.delete(id);
       }
     }
+
+    this.crystalVfx.updateAndBillboard(dt, this.camera);
 
     // 5. Impact Rings
     for (let i = this.impactRings.length - 1; i >= 0; i--) {

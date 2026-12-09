@@ -7,34 +7,53 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
- * Implementasi RepositoriLevel di memori untuk pengujian unit terisolasi.
+ * Implementasi RepositoriLevel (Repository<KonfigurasiLevel, String>) di memori
+ * dengan 2 tingkat kesulitan standar: NORMAL (1.0x musuh) dan HARD (2.5x HP & Damage musuh).
  */
 public class RepositoriLevelMemori implements RepositoriLevel {
     private final Map<String, KonfigurasiLevel> dataTersimpan = new LinkedHashMap<>();
 
     public RepositoriLevelMemori() {
-        dataTersimpan.put("LVL-01", new KonfigurasiLevel("LVL-01", 350, 20, 3, 5, 1.4));
-        dataTersimpan.put("LVL-02", new KonfigurasiLevel("LVL-02", 420, 18, 6, 7, 1.2));
-        dataTersimpan.put("KUSTOM", new KonfigurasiLevel("KUSTOM", 400, 20, 4, 6, 1.3));
+        simpan(new KonfigurasiLevel("NORMAL", 350, 20, 3, 5, 1.40, 1.0, 0));
+        simpan(new KonfigurasiLevel("HARD", 450, 20, 4, 6, 1.20, 2.5, 8));
     }
 
     @Override
-    public void simpanKonfigurasi(KonfigurasiLevel konfigurasi) {
-        if (konfigurasi != null) {
-            dataTersimpan.put(konfigurasi.getKodeLevel(), konfigurasi);
+    public void simpan(KonfigurasiLevel entitas) {
+        if (entitas != null) {
+            dataTersimpan.put(entitas.getKodeLevel(), entitas);
         }
     }
 
     @Override
-    public KonfigurasiLevel bacaKonfigurasi(String kodeLevel) {
-        KonfigurasiLevel k = dataTersimpan.get(kodeLevel);
-        return (k != null) ? k : new KonfigurasiLevel(kodeLevel, 350, 20, 3, 5, 1.4);
+    public Optional<KonfigurasiLevel> cariBerdasarkanId(String id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(dataTersimpan.get(id));
     }
 
     @Override
-    public List<KonfigurasiLevel> ambilSemuaKonfigurasi() {
+    public List<KonfigurasiLevel> ambilSemua() {
         return Collections.unmodifiableList(new ArrayList<>(dataTersimpan.values()));
+    }
+
+    @Override
+    public boolean hapusBerdasarkanId(String id) {
+        if (id == null) {
+            return false;
+        }
+        return dataTersimpan.remove(id) != null;
+    }
+
+    @Override
+    public KonfigurasiLevel bacaKonfigurasi(String kodeLevel) {
+        return cariBerdasarkanId(kodeLevel)
+                .orElseGet(() -> "HARD".equalsIgnoreCase(kodeLevel)
+                        ? new KonfigurasiLevel("HARD", 450, 20, 4, 6, 1.20, 2.5, 8)
+                        : new KonfigurasiLevel(kodeLevel, 350, 20, 3, 5, 1.40, 1.0, 0));
     }
 }

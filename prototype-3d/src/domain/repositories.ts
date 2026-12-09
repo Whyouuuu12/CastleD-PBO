@@ -20,7 +20,7 @@ export interface RepositoriLevel {
 }
 
 const KEY_SKOR = 'fortressguard_3d_scores_v1';
-const KEY_LEVEL = 'fortressguard_3d_levels_v1';
+const KEY_LEVEL = 'fortressguard_3d_levels_v2';
 
 export class RepositoriSkorLokal implements RepositoriSkor {
   public simpanSkorTertinggi(namaProfil: string, skor: number): void {
@@ -59,9 +59,8 @@ export class RepositoriLevelLokal implements RepositoriLevel {
   private readonly cache = new Map<string, KonfigurasiLevel>();
 
   constructor() {
-    this.cache.set('LVL-01', new KonfigurasiLevel('LVL-01', 350, 20, 3, 5, 1.35));
-    this.cache.set('LVL-02', new KonfigurasiLevel('LVL-02', 420, 18, 6, 7, 1.15));
-    this.cache.set('KUSTOM', new KonfigurasiLevel('KUSTOM', 400, 20, 4, 6, 1.25));
+    this.cache.set('NORMAL', new KonfigurasiLevel('NORMAL', 350, 20, 3, 5, 1.4, 1.0, 0));
+    this.cache.set('HARD', new KonfigurasiLevel('HARD', 450, 20, 4, 6, 1.2, 2.5, 8));
     this.muat();
   }
 
@@ -76,8 +75,11 @@ export class RepositoriLevelLokal implements RepositoriLevel {
         jumlahGelombang: number;
         musuhPerGelombang: number;
         jedaSpawnDetik: number;
+        pengaliKekuatanMusuh?: number;
+        bonusSeranganAwal?: number;
       }>;
       for (const item of arr) {
+        if (item.kodeLevel !== 'NORMAL' && item.kodeLevel !== 'HARD') continue;
         this.cache.set(
           item.kodeLevel,
           new KonfigurasiLevel(
@@ -86,12 +88,14 @@ export class RepositoriLevelLokal implements RepositoriLevel {
             item.nyawaMarkasAwal,
             item.jumlahGelombang,
             item.musuhPerGelombang,
-            item.jedaSpawnDetik
+            item.jedaSpawnDetik,
+            item.pengaliKekuatanMusuh ?? (item.kodeLevel === 'HARD' ? 2.5 : 1.0),
+            item.bonusSeranganAwal ?? (item.kodeLevel === 'HARD' ? 8 : 0)
           )
         );
       }
     } catch {
-      // Gunakan default jika corrupt
+      // Pertahankan konfigurasi default NORMAL & HARD bila localStorage tidak valid
     }
   }
 
@@ -103,6 +107,8 @@ export class RepositoriLevelLokal implements RepositoriLevel {
       jumlahGelombang: k.getJumlahGelombang(),
       musuhPerGelombang: k.getMusuhPerGelombang(),
       jedaSpawnDetik: k.getJedaSpawnDetik(),
+      pengaliKekuatanMusuh: k.getPengaliKekuatanMusuh(),
+      bonusSeranganAwal: k.getBonusSeranganAwal(),
     }));
     localStorage.setItem(KEY_LEVEL, JSON.stringify(arr));
   }
@@ -113,7 +119,12 @@ export class RepositoriLevelLokal implements RepositoriLevel {
   }
 
   public bacaKonfigurasi(kodeLevel: string): KonfigurasiLevel {
-    return this.cache.get(kodeLevel) ?? new KonfigurasiLevel(kodeLevel, 350, 20, 3, 5, 1.35);
+    return (
+      this.cache.get(kodeLevel) ??
+      (kodeLevel.toUpperCase() === 'HARD'
+        ? new KonfigurasiLevel('HARD', 450, 20, 4, 6, 1.2, 2.5, 8)
+        : new KonfigurasiLevel('NORMAL', 350, 20, 3, 5, 1.4, 1.0, 0))
+    );
   }
 
   public ambilSemuaKonfigurasi(): KonfigurasiLevel[] {

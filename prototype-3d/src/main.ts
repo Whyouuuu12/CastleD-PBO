@@ -56,6 +56,7 @@ const btnCloseEditor = document.getElementById('btn-close-editor')!;
 const inpProfile = document.getElementById('inp-profile') as HTMLInputElement;
 const inpLevelCode = document.getElementById('inp-level-code') as HTMLSelectElement;
 const inpCoins = document.getElementById('inp-coins') as HTMLInputElement;
+const inpBonusAtt = document.getElementById('inp-bonus-att') as HTMLInputElement;
 const inpHp = document.getElementById('inp-hp') as HTMLInputElement;
 const inpWaves = document.getElementById('inp-waves') as HTMLInputElement;
 const inpEnemies = document.getElementById('inp-enemies') as HTMLInputElement;
@@ -80,6 +81,9 @@ let selectedMelee: UnitMelee | null = null;
 let antreanSpawn: Musuh[] = [];
 let musuhAktif: Musuh[] = [];
 let proyektilAktif: Proyektil[] = [];
+const iceChargeTimers = new Map<number, number>();
+const iceFlashTimers = new Map<number, number>();
+const iceTowerGlows = new Map<number, number>();
 let waveRunning = false;
 let paused = false;
 let ended = false;
@@ -117,16 +121,24 @@ function updateHud(): void {
 
 function updateInspector(): void {
   if (selectedTower) {
-    inspTitle.textContent = `${selectedTower.getNama()} (Lv.${selectedTower.getLevel()})`;
-    inspDetail.textContent = `Daya Rusak: ${selectedTower.getDayaRusak()} | Jangkauan: ${selectedTower.getJangkauan().toFixed(1)} | ${selectedTower.getStrategiSerangan().getDeskripsiStrategi()}`;
-    btnUpgrade.textContent = `Upgrade (${selectedTower.getBiayaUpgrade()} Koin)`;
+    const maks = selectedTower.sudahLevelMaks();
+    inspTitle.textContent = `${selectedTower.getNama()} (Lv.${selectedTower.getLevel()}/${Menara.LEVEL_MAKS})`;
+    inspDetail.textContent = `Daya Rusak: ${selectedTower.getDayaRusak()} | Jangkauan: ${selectedTower.getJangkauan().toFixed(1)} | Jeda: ${selectedTower.getJedaTembak().toFixed(2)}s | Proyektil: ${selectedTower.getKecepatanProyektil().toFixed(1)} | ${selectedTower.getStrategiSerangan().getDeskripsiStrategi()}`;
+    btnUpgrade.disabled = maks;
+    btnUpgrade.textContent = maks
+      ? `Level Maks (Lv.${Menara.LEVEL_MAKS})`
+      : `Upgrade (${selectedTower.getBiayaUpgrade()} Koin)`;
     btnSell.textContent = `Jual Menara (+${selectedTower.hitungHargaJual()} Koin)`;
     btnUpgrade.classList.remove('hidden');
     btnSell.classList.remove('hidden');
   } else if (selectedMelee) {
-    inspTitle.textContent = `${selectedMelee.getNama()} (Lv.${selectedMelee.getLevel()})`;
+    const maks = selectedMelee.sudahLevelMaks();
+    inspTitle.textContent = `${selectedMelee.getNama()} (Lv.${selectedMelee.getLevel()}/${UnitMelee.LEVEL_MAKS})`;
     inspDetail.textContent = `HP: ${selectedMelee.getHp()}/${selectedMelee.getHpMaks()} | Daya Melee: ${selectedMelee.getDayaRusakMelee()}`;
-    btnUpgrade.textContent = `Upgrade (${selectedMelee.getBiayaUpgrade()} Koin)`;
+    btnUpgrade.disabled = maks;
+    btnUpgrade.textContent = maks
+      ? `Level Maks (Lv.${UnitMelee.LEVEL_MAKS})`
+      : `Upgrade (${selectedMelee.getBiayaUpgrade()} Koin)`;
     btnUpgrade.classList.remove('hidden');
     btnSell.classList.add('hidden');
   } else {
@@ -145,6 +157,9 @@ function startSession(profil: ProfilPemain, konfig: KonfigurasiLevel): void {
   antreanSpawn = [];
   musuhAktif = [];
   proyektilAktif = [];
+  iceChargeTimers.clear();
+  iceFlashTimers.clear();
+  iceTowerGlows.clear();
   waveRunning = false;
   paused = false;
   ended = false;
@@ -174,12 +189,16 @@ function startNextWave(): void {
   const bonusHp = idx * 20;
 
   for (let i = 0; i < baseCount; i++) {
-    gel.tambahMusuh(new MusuhBiasa(-0.5, roadY, bonusHp));
+    const goblin = new MusuhBiasa(-0.5, roadY, bonusHp);
+    goblin.terapkanSkalaKesulitan(konfig.getPengaliKekuatanMusuh());
+    gel.tambahMusuh(goblin);
   }
   if (gel.getNomorGelombang() >= 2 || idx === sesi.getDaftarGelombang().length - 1) {
     const bossCount = idx === sesi.getDaftarGelombang().length - 1 ? 2 : 1;
     for (let b = 0; b < bossCount; b++) {
-      gel.tambahMusuh(new MusuhBos(-0.5, roadY, 8 + idx * 2, bonusHp * 2));
+      const raja = new MusuhBos(-0.5, roadY, 8 + idx * 2, bonusHp * 2);
+      raja.terapkanSkalaKesulitan(konfig.getPengaliKekuatanMusuh());
+      gel.tambahMusuh(raja);
     }
   }
   gel.picuEventKecepatan();
@@ -258,9 +277,24 @@ function updateSimulation(dt: number): void {
     }
   }
 
+  iceTowerGlows.clear();
   for (const tower of sesi.getDaftarMenara()) {
     tower.kurangiCooldown(dt);
-    if (!tower.siapMenembak()) continue;
+    const tid = tower.getId();
+    const prevFlash = iceFlashTimers.get(tid) ?? 0;
+    if (prevFlash > 0) {
+      iceFlashTimers.set(tid, Math.max(0, prevFlash - dt));
+    }
+
+    if (!tower.siapMenembak()) {
+      if (tower instanceof MenaraEs) {
+        iceChargeTimers.set(tid, 0);
+        const fl = (iceFlashTimers.get(tid) ?? 0) / 0.2;
+        iceTowerGlows.set(tid, fl * 1.35);
+      }
+      continue;
+    }
+
     let best: Musuh | null = null;
     let maxX = -Infinity;
     for (const m of musuhAktif) {
@@ -271,9 +305,46 @@ function updateSimulation(dt: number): void {
         best = m;
       }
     }
+
+    if (tower instanceof MenaraEs) {
+      if (best) {
+        const nextCharge = (iceChargeTimers.get(tid) ?? 0) + dt;
+        scene3d.emitIceCharging(tower.getPosisiX(), tower.getPosisiY(), tower.getLevel(), dt);
+        if (nextCharge >= MenaraEs.DURASI_CHARGE) {
+          scene3d.emitIceCast(tower.getPosisiX(), tower.getPosisiY(), tower.getLevel());
+          proyektilAktif.push(
+            new Proyektil(tower.getPosisiX(), tower.getPosisiY(), tower.getKecepatanProyektil(), best, tower)
+          );
+          iceChargeTimers.set(tid, 0);
+          iceFlashTimers.set(tid, 0.2);
+          iceTowerGlows.set(tid, 1.35);
+          tower.resetCooldown();
+        } else {
+          iceChargeTimers.set(tid, nextCharge);
+          iceTowerGlows.set(tid, Math.min(1, nextCharge / MenaraEs.DURASI_CHARGE));
+        }
+      } else {
+        const decayed = Math.max(0, (iceChargeTimers.get(tid) ?? 0) - dt * 3.0);
+        iceChargeTimers.set(tid, decayed);
+        const fl = (iceFlashTimers.get(tid) ?? 0) / 0.2;
+        iceTowerGlows.set(tid, Math.max(decayed / MenaraEs.DURASI_CHARGE, fl * 1.35));
+      }
+      continue;
+    }
+
     if (best) {
-      const spd = tower instanceof MenaraMeriam ? 7.0 : 11.5;
-      proyektilAktif.push(new Proyektil(tower.getPosisiX(), tower.getPosisiY(), spd, best, tower));
+      const isCannon = tower instanceof MenaraMeriam;
+      const spd = tower.getKecepatanProyektil();
+      let sx = tower.getPosisiX();
+      let sy = tower.getPosisiY();
+      if (isCannon) {
+        const dx = best.getPosisiX() - sx;
+        const dy = best.getPosisiY() - sy;
+        const len = Math.max(0.01, Math.hypot(dx, dy));
+        sx += (dx / len) * 0.38;
+        sy += (dy / len) * 0.38;
+      }
+      proyektilAktif.push(new Proyektil(sx, sy, spd, best, tower));
       tower.resetCooldown();
     }
   }
@@ -286,6 +357,7 @@ function updateSimulation(dt: number): void {
         scene3d.spawnImpact(p.getX(), p.getY(), 0xff8a2b, 3.6);
       } else if (p.getSumber() instanceof MenaraEs) {
         scene3d.spawnImpact(p.getX(), p.getY(), 0x64c8ff, 2.0);
+        scene3d.spawnIceImpactShatter(p.getX(), p.getY());
       }
     }
     if (!p.isAktif()) proyektilAktif.splice(i, 1);
@@ -367,13 +439,21 @@ btnResetCam.addEventListener('click', () => scene3d.resetCamera());
 
 btnUpgrade.addEventListener('click', () => {
   if (selectedTower) {
+    if (selectedTower.sudahLevelMaks()) {
+      setStatus(`${selectedTower.getNama()} sudah mencapai level maksimum (Lv.${Menara.LEVEL_MAKS}).`);
+      return;
+    }
     const cost = selectedTower.getBiayaUpgrade();
     const ok = layananPermainan.upgradeMenara(sesi, selectedTower, cost);
-    setStatus(ok ? `${selectedTower.getNama()} naik ke Level ${selectedTower.getLevel()}!` : `Koin tidak cukup (butuh ${cost}).`);
+    setStatus(ok ? `${selectedTower.getNama()} naik ke Level ${selectedTower.getLevel()}/${Menara.LEVEL_MAKS}!` : `Koin tidak cukup (butuh ${cost}).`);
   } else if (selectedMelee) {
+    if (selectedMelee.sudahLevelMaks()) {
+      setStatus(`${selectedMelee.getNama()} sudah mencapai level maksimum (Lv.${UnitMelee.LEVEL_MAKS}).`);
+      return;
+    }
     const cost = selectedMelee.getBiayaUpgrade();
     const ok = layananPermainan.upgradeUnitMelee(sesi, selectedMelee, cost);
-    setStatus(ok ? `${selectedMelee.getNama()} naik ke Level ${selectedMelee.getLevel()}!` : `Koin tidak cukup (butuh ${cost}).`);
+    setStatus(ok ? `${selectedMelee.getNama()} naik ke Level ${selectedMelee.getLevel()}/${UnitMelee.LEVEL_MAKS}!` : `Koin tidak cukup (butuh ${cost}).`);
   }
   updateHud();
   updateInspector();
@@ -409,6 +489,7 @@ function renderScoreList(): void {
 function loadLevelToEditor(): void {
   const k = layananLevel.muatKonfigurasiDefault(inpLevelCode.value);
   inpCoins.value = String(k.getKoinAwal());
+  inpBonusAtt.value = String(k.getBonusSeranganAwal());
   inpHp.value = String(k.getNyawaMarkasAwal());
   inpWaves.value = String(k.getJumlahGelombang());
   inpEnemies.value = String(k.getMusuhPerGelombang());
@@ -430,8 +511,9 @@ btnSaveStart.addEventListener('click', () => {
     Math.max(50, Number(inpCoins.value) || 350),
     Math.max(1, Number(inpHp.value) || 20),
     Math.max(1, Number(inpWaves.value) || 3),
-    Math.max(1, Number(inpEnemies.value) || 5),
-    konfig.getJedaSpawnDetik()
+    Math.max(1, Number(inpEnemies.value) || konfig.getMusuhPerGelombang()),
+    konfig.getJedaSpawnDetik(),
+    Math.max(0, Number(inpBonusAtt.value) || 0)
   );
   modalEditor.classList.add('hidden');
   startSession(new ProfilPemain(nama), konfig);
@@ -483,14 +565,14 @@ async function boot(): Promise<void> {
   if (loadedGlb.length > 0) {
     glbStatus.textContent = `Model Blender (.glb) termuat: ${loadedGlb.join(', ')}.`;
   }
-  startSession(new ProfilPemain('Komandan_FG'), layananLevel.muatKonfigurasiDefault('LVL-01'));
+  startSession(new ProfilPemain('Komandan_FG'), layananLevel.muatKonfigurasiDefault('NORMAL'));
 
   let last = performance.now();
   const loop = (now: number) => {
     const rawDt = Math.min(0.05, (now - last) / 1000);
     last = now;
     updateSimulation(rawDt * simSpeed);
-    scene3d.syncAndRender(rawDt, sesi, musuhAktif, proyektilAktif, selectedTower);
+    scene3d.syncAndRender(rawDt, sesi, musuhAktif, proyektilAktif, selectedTower, iceTowerGlows);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

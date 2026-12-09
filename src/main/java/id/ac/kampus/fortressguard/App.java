@@ -1,5 +1,6 @@
 package id.ac.kampus.fortressguard;
 
+import id.ac.kampus.fortressguard.exception.FortressGuardException;
 import id.ac.kampus.fortressguard.model.Gelombang;
 import id.ac.kampus.fortressguard.model.KonfigurasiLevel;
 import id.ac.kampus.fortressguard.model.KsatriaPedang;
@@ -19,6 +20,7 @@ import id.ac.kampus.fortressguard.repository.RepositoriLevelMemori;
 import id.ac.kampus.fortressguard.repository.RepositoriSkor;
 import id.ac.kampus.fortressguard.repository.RepositoriSkorJson;
 import id.ac.kampus.fortressguard.repository.RepositoriSkorMemori;
+import id.ac.kampus.fortressguard.repository.Repository;
 import id.ac.kampus.fortressguard.service.LayananLevelKustom;
 import id.ac.kampus.fortressguard.service.LayananPermainan;
 import id.ac.kampus.fortressguard.ui.MenuUtamaView;
@@ -56,8 +58,8 @@ public class App {
         LayananLevelKustom layananLevel = new LayananLevelKustom(repoLevel);
 
         ProfilPemain pemain = new ProfilPemain("Armando_FG");
-        KonfigurasiLevel level1 = layananLevel.muatKonfigurasiDefault("LVL-01");
-        SesiPermainan sesi = new SesiPermainan(pemain, level1);
+        KonfigurasiLevel levelNormal = layananLevel.muatKonfigurasiDefault("NORMAL");
+        SesiPermainan sesi = new SesiPermainan(pemain, levelNormal);
 
         Menara pemanah = new MenaraPemanah(2, 1);
         Menara meriam = new MenaraMeriam(3, 1);
@@ -88,13 +90,25 @@ public class App {
         boolean jualOk = layananPermainan.jualMenara(sesi, pemanah);
         layananPermainan.akhiriSesiDanSimpanSkor(sesi);
 
-        System.out.println("=== UJI KOMPILASI & EKSEKUSI RANCANGAN V2 (FORTRESSGUARD 2D) ===");
+        // Demonstrasi v4: Repository<T, ID> generik & penanganan FortressGuardException
+        Repository<KonfigurasiLevel, String> repoGenerik = repoLevel;
+        String pesanUjiException = "-";
+        try {
+            layananPermainan.bangunMenaraWajibValid(sesi, new MenaraMeriam(2, 2));
+        } catch (FortressGuardException ex) {
+            pesanUjiException = "[" + ex.getKodeError() + "] " + ex.getMessage();
+        }
+
+        System.out.println("=== UJI KOMPILASI & EKSEKUSI FORTRESSGUARD V4 ===");
         System.out.println("Penempatan valid  : " + (ok1 && ok2 && ok3 && ok4 && ok5));
         System.out.println("Jual menara valid : " + jualOk);
         System.out.println("Profil Pemain     : " + pemain.getNamaProfil());
         System.out.println("Sisa Koin Sesi    : " + sesi.getKoin());
         System.out.println("HP Goblin (Biasa) : " + goblin.getHp() + " | Kecepatan Event: " + goblin.getKecepatan());
         System.out.println("HP Bos Baja       : " + bosBaja.getHp() + " | Kecepatan Efek Es: " + bosBaja.getKecepatan());
+        System.out.println("Repo Generik      : " + repoGenerik.ambilSemua().size() + " level terdaftar");
+        System.out.println("Peta Lokasi Menara: " + sesi.buatPetaLokasiMenara().size() + " petak menara aktif");
+        System.out.println("Uji Exception v4  : " + pesanUjiException);
         System.out.println("Rekaman Skor      : " + repoSkor.ambilDaftarSkor());
     }
 }

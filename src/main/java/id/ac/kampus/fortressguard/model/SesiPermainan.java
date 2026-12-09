@@ -1,9 +1,15 @@
 package id.ac.kampus.fortressguard.model;
 
+import id.ac.kampus.fortressguard.exception.SumberDayaTidakCukupException;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Entitas inti status sesi permainan (SRP: fokus menyimpan state & invarian domain).
@@ -45,8 +51,11 @@ public class SesiPermainan {
     }
 
     public void kurangiKoin(int jumlah) {
-        if (jumlah <= 0 || this.koin < jumlah) {
-            throw new IllegalStateException("Koin tidak mencukupi");
+        if (jumlah <= 0) {
+            throw new IllegalArgumentException("Jumlah pengurangan koin harus positif");
+        }
+        if (this.koin < jumlah) {
+            throw new SumberDayaTidakCukupException("pengurangan koin sesi", this.koin, jumlah);
         }
         this.koin -= jumlah;
     }
@@ -78,6 +87,7 @@ public class SesiPermainan {
 
     public void simpanMenara(Menara m) {
         if (m != null) {
+            m.tambahBonusSeranganAwal(konfigurasiLevel.getBonusSeranganAwal());
             this.daftarMenara.add(m);
         }
     }
@@ -88,6 +98,7 @@ public class SesiPermainan {
 
     public void simpanUnitMelee(UnitMelee u) {
         if (u != null) {
+            u.tambahBonusSeranganAwal(konfigurasiLevel.getBonusSeranganAwal());
             this.daftarUnitMelee.add(u);
         }
     }
@@ -141,6 +152,22 @@ public class SesiPermainan {
 
     public List<Menara> getDaftarMenara() {
         return Collections.unmodifiableList(daftarMenara);
+    }
+
+    /**
+     * Mengembalikan Set unik menara aktif serta peta Petak -> Menara yang mengandalkan equals/hashCode.
+     */
+    public Set<Menara> ambilSetMenaraAktif() {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(daftarMenara));
+    }
+
+    public Map<Petak, Menara> buatPetaLokasiMenara() {
+        Map<Petak, Menara> peta = new LinkedHashMap<>();
+        for (Menara m : daftarMenara) {
+            Petak petak = petaPermainan.cariPetak(m.getPosisiX(), m.getPosisiY());
+            peta.put(petak, m);
+        }
+        return Collections.unmodifiableMap(peta);
     }
 
     public List<UnitMelee> getDaftarUnitMelee() {

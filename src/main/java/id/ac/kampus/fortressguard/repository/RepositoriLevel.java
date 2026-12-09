@@ -5,10 +5,16 @@ import id.ac.kampus.fortressguard.model.KonfigurasiLevel;
 import java.util.List;
 
 /**
- * Kontrak abstraksi persistensi konfigurasi level & gelombang kustom lokal (memenuhi DIP & ISP).
+ * Kontrak abstraksi persistensi konfigurasi level & gelombang kustom lokal yang memperluas Repository generik.
  */
-public interface RepositoriLevel {
-    void simpanKonfigurasi(KonfigurasiLevel konfigurasi);
+public interface RepositoriLevel extends Repository<KonfigurasiLevel, String> {
+    default void simpanKonfigurasi(KonfigurasiLevel konfigurasi) {
+        simpan(konfigurasi);
+    }
+
     KonfigurasiLevel bacaKonfigurasi(String kodeLevel);
-    List<KonfigurasiLevel> ambilSemuaKonfigurasi();
+
+    default List<KonfigurasiLevel> ambilSemuaKonfigurasi() {
+        return ambilSemua();
+    }
 }

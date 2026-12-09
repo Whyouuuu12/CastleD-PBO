@@ -12,6 +12,8 @@ import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.imageio.ImageIO;
 
 /**
@@ -47,7 +49,10 @@ public final class TemaFortress {
     public static final Font FONT_KECIL = new Font("Segoe UI", Font.PLAIN, 11);
     public static final Font FONT_HUD = new Font("Segoe UI", Font.BOLD, 14);
 
+    private static final Logger LOGGER = Logger.getLogger(TemaFortress.class.getName());
     private static BufferedImage cachedBenteng;
+    private static BufferedImage cachedMeriam;
+    private static BufferedImage cachedEs;
 
     private TemaFortress() {
     }
@@ -56,18 +61,40 @@ public final class TemaFortress {
         if (cachedBenteng != null) {
             return cachedBenteng;
         }
-        String[] kandidat = {
+        cachedBenteng = muatGambarDariKandidat(
                 "resources/assets/base_fortress.png",
-                "assets/base_fortress.png"
-        };
+                "assets/base_fortress.png");
+        return cachedBenteng;
+    }
+
+    public static BufferedImage muatAsetMeriam() {
+        if (cachedMeriam != null) {
+            return cachedMeriam;
+        }
+        cachedMeriam = muatGambarDariKandidat(
+                "resources/assets/tower_cannon.png",
+                "assets/tower_cannon.png");
+        return cachedMeriam;
+    }
+
+    public static BufferedImage muatAsetEs() {
+        if (cachedEs != null) {
+            return cachedEs;
+        }
+        cachedEs = muatGambarDariKandidat(
+                "resources/assets/tower_ice.png",
+                "assets/tower_ice.png");
+        return cachedEs;
+    }
+
+    private static BufferedImage muatGambarDariKandidat(String... kandidat) {
         for (String path : kandidat) {
             File file = new File(path);
             if (file.exists()) {
                 try {
-                    cachedBenteng = ImageIO.read(file);
-                    return cachedBenteng;
-                } catch (IOException ignored) {
-                    // Coba kandidat berikutnya
+                    return ImageIO.read(file);
+                } catch (IOException ex) {
+                    LOGGER.log(Level.FINE, "Gagal membaca berkas gambar aset: " + path, ex);
                 }
             }
         }

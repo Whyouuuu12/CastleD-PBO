@@ -27,7 +27,7 @@ export class LayananPermainan {
   }
 
   public upgradeMenara(sesi: SesiPermainan, menara: Menara, biayaUpgrade: number): boolean {
-    if (sesi.getKoin() < biayaUpgrade) return false;
+    if (menara.sudahLevelMaks() || sesi.getKoin() < biayaUpgrade) return false;
     sesi.kurangiKoin(biayaUpgrade);
     menara.tingkatkanLevel();
     return true;
@@ -41,7 +41,7 @@ export class LayananPermainan {
   }
 
   public upgradeUnitMelee(sesi: SesiPermainan, unit: UnitMelee, biayaUpgrade: number): boolean {
-    if (!unit.isHidup() || sesi.getKoin() < biayaUpgrade) return false;
+    if (!unit.isHidup() || unit.sudahLevelMaks() || sesi.getKoin() < biayaUpgrade) return false;
     sesi.kurangiKoin(biayaUpgrade);
     unit.tingkatkanLevel();
     return true;
@@ -86,9 +86,10 @@ export class LayananLevelKustom {
     nyawa: number,
     gelombang: number,
     musuhPerGel: number,
-    jeda: number
+    jeda: number,
+    bonusAttAwal = konfig.getBonusSeranganAwal()
   ): void {
-    konfig.sesuaikanParameterLengkap(koin, nyawa, gelombang, musuhPerGel, jeda);
+    konfig.sesuaikanParameterLengkap(koin, nyawa, gelombang, musuhPerGel, jeda, bonusAttAwal);
     this.repositoriLevel.simpanKonfigurasi(konfig);
   }
 }

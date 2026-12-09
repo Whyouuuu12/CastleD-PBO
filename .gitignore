@@ -1,0 +1,10 @@
+.gradle/
+build/
+out/
+dist/
+node_modules/
+.idea/
+*.iml
+*.class
+*.jar
+*.log
