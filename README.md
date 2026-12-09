@@ -51,18 +51,3 @@ Laporan hasil pengujian HTML otomatis tersedia di `build/reports/tests/test/inde
    - `FortressGuardIntegrationTest`: 3 uji integrasi lintas modul (`LayananPermainan` + `RepositoriSkorMemori` + `Gelombang` + `Proyektil`, persistensi disk `RepositoriLevelJson` + ekspor CSV `RepositoriSkorJson` dengan `@TempDir`, dan siklus pembersihan `UnitMelee` gugur pada `Set<Petak>`).
    - `FortressGuardV3Test`: Migrasi penuh seluruh skenario fitur v3 ke JUnit 5.
 
-## Alur Kolaborasi Issue, Branch `fix/...`, PR, & Tag Rilis `v4`
-
-1. **ArmandoFirlian** (`fix/custom-exception-handling`):
-   - Buat Issue terkait validasi exception domain (termasuk batas maksimum Lv.5) & pembersihan blok `catch` kosong.
-   - Upload paket `exception/*` (`FortressGuardException`, `SumberDayaTidakCukupException`, `PenempatanTidakValidException`, `KonfigurasiTidakValidException`, `BatasLevelMaksimumException`), `LayananPermainan.java`, `TemaFortress.java`, `LevelEditorController.java`, `MenuUtamaView.java`, `GamePanel2D.java`, `App.java`, `LayananPermainanExceptionTest.java`, serta UI Java 3D (`App3D.java`, `AssetManagerJava3D.java`, `CrystalFrostVfx3D.java`, `Fortress3DScreen.java`).
-   - Buat PR ke `main` dengan Reviewer **Wahyu**.
-2. **Muhamad Safiul Rifki** (`fix/generic-repository-equals-hashcode`):
-   - Buat Issue terkait kontrak generik `Repository<T, ID>`, level `NORMAL`/`HARD` (2.5x musuh), & konsistensi `equals`/`hashCode` pada `Set`/`Map`.
-   - Upload `Repository.java`, `RekorSkor.java`, `RepositoriLevel*.java`, `RepositoriSkor*.java`, `Petak.java`, `PetaPermainan.java`, `KonfigurasiLevel.java`, `ProfilPemain.java`, `Musuh.java`, `SesiPermainan.java`, `LayananLevelKustom.java`, `data/waves_config.json`, `GenericsRepositoryDanCollectionTest.java`, dan `README.md`.
-   - Buat PR ke `main` dengan Reviewer **ArmandoFirlian**.
-3. **Wahyu** (`fix/junit5-bva-integration-tests`):
-   - Buat Issue terkait migrasi JUnit 5, uji nilai batas `@ParameterizedTest`, batas `Lv.5` & `equals`/`hashCode` hierarki `Menara` & `UnitMelee`, serta uji integrasi v4.
-   - Upload `build.gradle`, `settings.gradle`, `gradlew.bat`, `gradle/`, `Menara.java`, `MenaraEs.java`, `MenaraMeriam.java`, `UnitMelee.java`, `KonfigurasiDanStrategiParameterizedTest.java`, `FortressGuardIntegrationTest.java`, dan `FortressGuardV3Test.java`.
-   - Buat PR ke `main` dengan Reviewer **Muhamad Safiul Rifki**.
-4. Setelah ketiga PR di-review dan di-merge ke `main`, jalankan `.\gradlew.bat test` hingga hijau lalu buat tag rilis `v4` (`git tag -a v4 -m "Rilis FortressGuard v4 - Pertemuan 12"`).
